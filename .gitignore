@@ -1,0 +1,29 @@
+# Environment files (never commit real secrets)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*.local
+
+# Python
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.venv/
+**/.venv/
+venv/
+.pytest_cache/
+**/.pytest_cache/
+
+# Node
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+
+# Secrets & Firebase Admin keys
+*serviceAccount*.json
+*firebase-adminsdk*.json
+.firebase/

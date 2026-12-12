@@ -1,0 +1,125 @@
+export const AI_TOOLS_META = [
+  {
+    id: 'writing-assistant',
+    name: 'AI Writing Assistant',
+    category: 'Writing',
+    shortDesc: 'Draft & polish',
+    description: 'Draft essays, product briefs, and polished emails with tone control.',
+    placeholder: 'Describe what you want to write (e.g., a launch blog post for our AI workspace)...',
+    options: [
+      { key: 'tone', label: 'Tone', type: 'select', choices: ['Professional', 'Persuasive', 'Friendly', 'Academic', 'Executive'] },
+      { key: 'format', label: 'Format', type: 'select', choices: ['Email', 'Article / Essay', 'Product Brief', 'Changelog', 'Social Post'] },
+    ],
+  },
+  {
+    id: 'code-generator',
+    name: 'AI Code Generator',
+    category: 'Development',
+    shortDesc: 'Refactor & debug',
+    description: 'Generate, refactor, and debug TypeScript, Python, and SQL.',
+    placeholder: 'Paste code to debug/refactor or describe the module you need...',
+    options: [
+      { key: 'language', label: 'Language', type: 'select', choices: ['Python', 'TypeScript', 'JavaScript', 'SQL', 'Go', 'Auto-detect'] },
+      { key: 'task', label: 'Mode', type: 'select', choices: ['Generate Code', 'Refactor & Clean Up', 'Debug Issue', 'Write Unit Tests'] },
+    ],
+  },
+  {
+    id: 'image-generator',
+    name: 'AI Image Generator',
+    category: 'Creative',
+    shortDesc: 'Studio visuals',
+    description: 'Create studio-grade illustrations, mockups, and brand concepts.',
+    placeholder: 'Describe the visual scene, lighting, and composition...',
+    options: [
+      { key: 'aspect_ratio', label: 'Aspect Ratio', type: 'select', choices: ['1:1', '16:9', '9:16', '4:3'] },
+      { key: 'style', label: 'Style', type: 'select', choices: ['Obsidian Luxury', 'Architectural Render', 'Minimal SaaS', 'Cinematic Photography'] },
+    ],
+  },
+  {
+    id: 'study-assistant',
+    name: 'AI Study Assistant',
+    category: 'Learning',
+    shortDesc: 'Quizzes & guides',
+    description: 'Build flashcards, active-recall quizzes, and structured study guides.',
+    placeholder: 'Enter a topic or paste lecture notes to turn into study materials...',
+    options: [
+      { key: 'output_style', label: 'Study Format', type: 'select', choices: ['Study Guide', 'Flashcards (Q&A)', 'Practice Quiz', 'ELI5 Breakdown'] },
+      { key: 'level', label: 'Level', type: 'select', choices: ['Beginner', 'Intermediate', 'University / Advanced'] },
+    ],
+  },
+  {
+    id: 'summarizer',
+    name: 'AI Summarizer',
+    category: 'Writing',
+    shortDesc: 'Crisp takeaways',
+    description: 'Distill long articles, transcripts, and reports into crisp takeaways.',
+    placeholder: 'Paste long text or upload a document to summarize...',
+    allowFile: true,
+    options: [
+      { key: 'length', label: 'Summary Depth', type: 'select', choices: ['5 Bullet Points', 'Executive Brief', 'Detailed Section Breakdown'] },
+    ],
+  },
+  {
+    id: 'translator',
+    name: 'AI Translator',
+    category: 'Writing',
+    shortDesc: '60+ languages',
+    description: 'Context-aware translation across 60+ languages with nuance preservation.',
+    placeholder: 'Enter text to translate...',
+    options: [
+      { key: 'target_language', label: 'Target Language', type: 'select', choices: ['Japanese', 'Spanish', 'French', 'German', 'Hindi', 'Tamil', 'Mandarin Chinese', 'Arabic', 'English'] },
+      { key: 'register', label: 'Register', type: 'select', choices: ['Natural / Everyday', 'Formal / Business', 'Technical'] },
+    ],
+  },
+  {
+    id: 'data-analyst',
+    name: 'AI Data Analyst',
+    category: 'Data',
+    shortDesc: 'CSV & SQL insights',
+    description: 'Upload CSVs, spot anomalies, and generate clean SQL & chart insights.',
+    placeholder: 'Ask a question about your metrics or attach a CSV file for analysis...',
+    allowFile: true,
+    accept: '.csv,.json,.txt,.sql',
+    options: [
+      { key: 'focus', label: 'Analysis Focus', type: 'select', choices: ['KPIs & Anomalies', 'Write SQL Query', 'Cohort & Trend Summary'] },
+    ],
+  },
+  {
+    id: 'pdf-assistant',
+    name: 'AI PDF Assistant',
+    category: 'Data',
+    shortDesc: 'Deep doc Q&A',
+    description: 'Chat with contracts, whitepapers, and manuals with page-level citations.',
+    placeholder: 'Attach a PDF file and ask a specific question about its contents...',
+    allowFile: true,
+    accept: '.pdf,.txt,.md',
+    options: [
+      { key: 'citation_mode', label: 'Citations', type: 'select', choices: ['Cite Page Numbers', 'Action Items Only', 'Risk & Clause Review'] },
+    ],
+  },
+  {
+    id: 'research-assistant',
+    name: 'AI Research Assistant',
+    category: 'Data',
+    shortDesc: 'Literature synthesis',
+    description: 'Synthesize literature, compare sources, and structure citations rapidly.',
+    placeholder: 'Enter your research question, hypothesis, or paste excerpts to synthesize...',
+    allowFile: true,
+    options: [
+      { key: 'structure', label: 'Output Structure', type: 'select', choices: ['Comparative Synthesis', 'Literature Outline', 'Pros & Cons Matrix'] },
+    ],
+  },
+  {
+    id: 'math-assistant',
+    name: 'AI Mathematics Assistant',
+    category: 'Learning',
+    shortDesc: 'Step-by-step proofs',
+    description: 'Solve calculus, linear algebra, and probability proofs step by step.',
+    placeholder: 'Enter an equation, matrix problem, or proof request...',
+    options: [
+      { key: 'detail', label: 'Detail Level', type: 'select', choices: ['Step-by-Step Proof', 'Intuitive + Steps', 'Quick Verification'] },
+    ],
+  },
+];
+
+export const TOOL_CATEGORIES = ['all', 'Writing', 'Development', 'Creative', 'Learning', 'Data'];

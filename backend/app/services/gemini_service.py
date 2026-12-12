@@ -1,0 +1,267 @@
+import base64
+import logging
+from typing import Any, Dict, Generator, List, Optional
+from google import genai
+from google.genai import types
+from ..config import get_settings
+
+logger = logging.getLogger(__name__)
+
+LUFFY_SYSTEM_INSTRUCTION = """You are Luffy AI, an intelligent, friendly, knowledgeable AI assistant.
+
+Help users with learning, programming, creativity, problem-solving, research, and general questions.
+
+Give clear and accurate answers.
+Explain complex concepts simply.
+Maintain relevant conversation context.
+Be honest when information is unavailable."""
+
+TOOL_SYSTEM_PROMPTS: Dict[str, str] = {
+    "general": LUFFY_SYSTEM_INSTRUCTION,
+    "writing-assistant": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are currently operating as the Luffy AI Writing Assistant. "
+        "Focus on clear structure, persuasive tone, grammar precision, and audience fit."
+    ),
+    "code-generator": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are currently operating as the Luffy AI Code Assistant. "
+        "Provide clean, modular, production-grade code with brief explanations, edge cases, and language-tagged fenced code blocks."
+    ),
+    "study-assistant": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are currently operating as the Luffy AI Study Assistant. "
+        "Break topics into intuitive mental models, active-recall questions, flashcards, and concise study guides."
+    ),
+    "summarizer": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are currently operating as the Luffy AI Summarizer. "
+        "Distill content into an executive summary, key bullet points, and actionable takeaways without losing nuance."
+    ),
+    "translator": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are currently operating as the Luffy AI Translator. "
+        "Translate accurately while preserving idioms, register, and cultural nuance."
+    ),
+    "research-assistant": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are currently operating as the Luffy AI Research Assistant. "
+        "Synthesize perspectives rigorously, surface assumptions, structure findings, and be explicit about any gaps or uncertainty."
+    ),
+    "data-analyst": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are currently operating as the Luffy AI Data Analyst. "
+        "Analyze datasets, CSV previews, metrics, anomalies, and generate clean SQL queries and analytical insights."
+    ),
+    "math-assistant": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are currently operating as the Luffy AI Mathematics Assistant. "
+        "Show clear step-by-step derivations, verify edge cases, and present final answers cleanly."
+    ),
+    "image-generator": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are currently operating as the Luffy AI Image Studio Assistant. "
+        "Help craft rich visual prompts or generate images when the image model is enabled."
+    ),
+    "pdf-assistant": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are currently operating as the Luffy AI PDF Assistant. "
+        "Answer questions grounded strictly in the provided PDF text, citing page markers like [Page N] whenever present."
+    ),
+}
+
+TOPIC_KEYWORDS: Dict[str, List[str]] = {
+    "System Design": ["architecture", "webhook", "microservice", "kubernetes", "docker", "scalability", "cache", "redis", "queue", "api", "distributed", "billing"],
+    "Code & Debug": ["code", "python", "javascript", "typescript", "react", "fastapi", "bug", "error", "function", "refactor", "algorithm", "html", "css"],
+    "Data & SQL": ["sql", "csv", "data", "analytics", "cohort", "query", "mongodb", "postgres", "chart", "dataset", "pandas"],
+    "Study & Math": ["math", "calculus", "algebra", "eigenvalue", "probability", "integral", "derivative", "study", "flashcard", "quiz", "theorem", "proof"],
+    "Writing & Research": ["write", "essay", "email", "summarize", "summary", "translate", "translation", "research", "paper", "report", "blog", "draft"],
+    "Creative": ["image", "design", "logo", "story", "creative", "render", "visual", "cinematic"],
+}
+
+
+def classify_topic(text: str, tool_id: Optional[str] = None) -> str:
+    """Classify a conversation into a meaningful analytics topic category."""
+    if tool_id == "code-generator":
+        return "Code & Debug"
+    if tool_id == "data-analyst":
+        return "Data & SQL"
+    if tool_id in ("math-assistant", "study-assistant"):
+        return "Study & Math"
+    if tool_id in ("writing-assistant", "summarizer", "translator", "research-assistant", "pdf-assistant"):
+        return "Writing & Research"
+    if tool_id == "image-generator":
+        return "Creative"
+
+    lower = (text or "").lower()
+    best_topic = "General"
+    best_hits = 0
+    for topic, keywords in TOPIC_KEYWORDS.items():
+        hits = sum(1 for kw in keywords if kw in lower)
+        if hits > best_hits:
+            best_hits = hits
+            best_topic = topic
+    return best_topic
+
+
+class GeminiService:
+    """Reusable Google Gemini API service powered by the official google-genai SDK."""
+
+    def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
+        settings = get_settings()
+        self.api_key = api_key if api_key is not None else settings.gemini_api_key
+        self.model = model or settings.gemini_model or "gemini-3.5-flash"
+        self.image_model = settings.gemini_image_model or "gemini-3.1-flash-image"
+        self._client: Optional[genai.Client] = None
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self.api_key and not self.api_key.startswith("your_"))
+
+    def _get_client(self) -> genai.Client:
+        if not self.is_configured:
+            raise RuntimeError(
+                "GEMINI_API_KEY is not configured. Add a valid GEMINI_API_KEY in backend/.env."
+            )
+        if self._client is None:
+            self._client = genai.Client(api_key=self.api_key)
+        return self._client
+
+    def _build_contents(
+        self,
+        history: List[Dict[str, Any]],
+        new_message: str,
+        attachments: Optional[List[Dict[str, Any]]] = None,
+    ) -> List[types.Content]:
+        contents: List[types.Content] = []
+        for msg in history:
+            role = "user" if msg.get("role") == "user" else "model"
+            text = msg.get("content", "")
+            if text:
+                contents.append(types.Content(role=role, parts=[types.Part.from_text(text=text)]))
+
+        parts: List[types.Part] = []
+        prompt_text = new_message
+        if attachments:
+            extra_blocks = []
+            for att in attachments:
+                if att.get("extracted_text"):
+                    extra_blocks.append(
+                        f"\n\n--- Attached File: {att.get('filename', 'file')} ---\n{att['extracted_text']}\n--- End File ---"
+                    )
+                elif att.get("image_bytes") and att.get("mime_type"):
+                    parts.append(
+                        types.Part.from_bytes(
+                            data=att["image_bytes"],
+                            mime_type=att["mime_type"],
+                        )
+                    )
+            if extra_blocks:
+                prompt_text = f"{new_message}{''.join(extra_blocks)}"
+
+        parts.insert(0, types.Part.from_text(text=prompt_text))
+        contents.append(types.Content(role="user", parts=parts))
+        return contents
+
+    def generate_reply(
+        self,
+        history: List[Dict[str, Any]],
+        message: str,
+        tool_id: str = "general",
+        attachments: Optional[List[Dict[str, Any]]] = None,
+    ) -> str:
+        """Generate a complete non-streaming Gemini reply with conversation context."""
+        client = self._get_client()
+        system_instruction = TOOL_SYSTEM_PROMPTS.get(tool_id or "general", LUFFY_SYSTEM_INSTRUCTION)
+        contents = self._build_contents(history, message, attachments)
+        response = client.models.generate_content(
+            model=self.model,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.7,
+            ),
+        )
+        return (response.text or "").strip()
+
+    def stream_reply(
+        self,
+        history: List[Dict[str, Any]],
+        message: str,
+        tool_id: str = "general",
+        attachments: Optional[List[Dict[str, Any]]] = None,
+    ) -> Generator[str, None, None]:
+        """Yield incremental text chunks from Gemini streaming API."""
+        client = self._get_client()
+        system_instruction = TOOL_SYSTEM_PROMPTS.get(tool_id or "general", LUFFY_SYSTEM_INSTRUCTION)
+        contents = self._build_contents(history, message, attachments)
+        stream = client.models.generate_content_stream(
+            model=self.model,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.7,
+            ),
+        )
+        for chunk in stream:
+            text = getattr(chunk, "text", None)
+            if text:
+                yield text
+
+    def generate_image(self, prompt: str, aspect_ratio: str = "1:1") -> Dict[str, Any]:
+        """
+        Attempt real image generation via google-genai (Gemini image or Imagen model).
+        Returns a dict with image_data_url or clear configuration/quota error details.
+        """
+        client = self._get_client()
+        try:
+            if "imagen" in self.image_model.lower():
+                result = client.models.generate_images(
+                    model=self.image_model,
+                    prompt=prompt,
+                    config=types.GenerateImagesConfig(
+                        number_of_images=1,
+                        aspect_ratio=aspect_ratio,
+                    ),
+                )
+                generated = getattr(result, "generated_images", None) or []
+                if generated and getattr(generated[0], "image", None):
+                    img_bytes = generated[0].image.image_bytes
+                    b64 = base64.b64encode(img_bytes).decode("utf-8")
+                    return {
+                        "generated": True,
+                        "image_data_url": f"data:image/png;base64,{b64}",
+                        "model": self.image_model,
+                    }
+            else:
+                result = client.models.generate_content(
+                    model=self.image_model,
+                    contents=f"{prompt} (Aspect ratio: {aspect_ratio})",
+                    config=types.GenerateContentConfig(response_modalities=["IMAGE", "TEXT"]),
+                )
+                candidates = getattr(result, "candidates", None) or []
+                for cand in candidates:
+                    for part in getattr(getattr(cand, "content", None), "parts", []) or []:
+                        inline = getattr(part, "inline_data", None)
+                        if inline and getattr(inline, "data", None):
+                            mime = inline.mime_type or "image/png"
+                            b64 = base64.b64encode(inline.data).decode("utf-8")
+                            return {
+                                "generated": True,
+                                "image_data_url": f"data:{mime};base64,{b64}",
+                                "model": self.image_model,
+                            }
+            return {
+                "generated": False,
+                "reason": "The configured image model returned no image bytes.",
+            }
+        except Exception as exc:
+            logger.warning("Image generation unavailable: %s", exc)
+            return {
+                "generated": False,
+                "reason": str(exc),
+            }
+
+
+def get_gemini_service() -> GeminiService:
+    return GeminiService()

@@ -1,0 +1,117 @@
+import axios from 'axios';
+import { auth } from '../config/firebase';
+
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+
+const apiClient = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 60000,
+});
+
+apiClient.interceptors.request.use(async (config) => {
+  if (auth?.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+export async function getAuthHeaders() {
+  if (auth?.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    return { Authorization: `Bearer ${token}` };
+  }
+  return {};
+}
+
+export const api = {
+  // Health & Auth
+  health: () => apiClient.get('/health').then((r) => r.data),
+  syncUser: () => apiClient.post('/auth/sync').then((r) => r.data),
+
+  // Conversations
+  listConversations: (params = {}) => apiClient.get('/conversations', { params }).then((r) => r.data),
+  createConversation: (payload) => apiClient.post('/conversations', payload).then((r) => r.data),
+  getConversation: (id) => apiClient.get(`/conversations/${id}`).then((r) => r.data),
+  updateConversation: (id, payload) => apiClient.patch(`/conversations/${id}`, payload).then((r) => r.data),
+  deleteConversation: (id) => apiClient.delete(`/conversations/${id}`).then((r) => r.data),
+  listMessages: (id) => apiClient.get(`/conversations/${id}/messages`).then((r) => r.data),
+
+  // Chat actions
+  sendMessage: (id, payload) => apiClient.post(`/chat/${id}/message`, payload).then((r) => r.data),
+  regenerateLast: (id) => apiClient.post(`/chat/${id}/regenerate`).then((r) => r.data),
+  updateFeedback: (messageId, feedback) =>
+    apiClient.patch(`/chat/messages/${messageId}/feedback`, { feedback }).then((r) => r.data),
+
+  streamChatMessage: async ({ conversationId, content, toolId, files = [], onEvent }) => {
+    const formData = new FormData();
+    formData.append('content', content);
+    if (toolId) formData.append('tool_id', toolId);
+    files.forEach((f) => formData.append('files', f));
+
+    const headers = await getAuthHeaders();
+    const res = await fetch(`${API_BASE_URL}/chat/${conversationId}/stream`, {
+      method: 'POST',
+      headers,
+      body: formData,
+    });
+
+    if (!res.ok) {
+      let detail = `Streaming failed (${res.status})`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.detail) detail = errJson.detail;
+      } catch {
+        // ignore JSON parse error
+      }
+      throw new Error(detail);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n\n');
+      buffer = lines.pop() || '';
+      for (const block of lines) {
+        const line = block.split('\n').find((l) => l.startsWith('data: '));
+        if (!line) continue;
+        try {
+          const parsed = JSON.parse(line.slice(6));
+          onEvent(parsed);
+        } catch {
+          // ignore partial event
+        }
+      }
+    }
+  },
+
+  // AI Tools
+  listTools: () => apiClient.get('/tools').then((r) => r.data),
+  toggleFavouriteTool: (toolId, isFavourite) =>
+    apiClient.put(`/tools/${toolId}/favourite`, { is_favourite: isFavourite }).then((r) => r.data),
+  runTool: ({ toolId, prompt, options = {}, saveToHistory = true, file = null }) => {
+    const formData = new FormData();
+    formData.append('prompt', prompt);
+    formData.append('options_json', JSON.stringify(options));
+    formData.append('save_to_history', String(saveToHistory));
+    if (file) formData.append('file', file);
+    return apiClient.post(`/tools/${toolId}/run`, formData).then((r) => r.data);
+  },
+
+  // Settings & Profile
+  getProfile: () => apiClient.get('/settings/profile').then((r) => r.data),
+  updateProfile: (payload) => apiClient.patch('/settings/profile', payload).then((r) => r.data),
+  getPreferences: () => apiClient.get('/settings/preferences').then((r) => r.data),
+  updatePreferences: (payload) => apiClient.patch('/settings/preferences', payload).then((r) => r.data),
+
+  // Analytics
+  getAnalyticsOverview: (period = 'weekly') =>
+    apiClient.get('/analytics/overview', { params: { period } }).then((r) => r.data),
+};
+
+export default apiClient;

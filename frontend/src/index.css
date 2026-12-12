@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --luffy-bg: #101010;
+  --luffy-surface: #191919;
+  --luffy-outline: #313030;
+}
+
+[data-theme='midnight-charcoal'] {
+  --luffy-bg: #0b0c10;
+  --luffy-surface: #14171f;
+  --luffy-outline: #262b38;
+}
+
+[data-theme='high-contrast'] {
+  --luffy-bg: #000000;
+  --luffy-surface: #121212;
+  --luffy-outline: #525252;
+}
+
+@keyframes floatParticle {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(-14px) scale(1.15);
+    opacity: 0.8;
+  }
+}
+
+@keyframes kenBurnsSlow {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.08) translate3d(-1.5%, -1%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(1%, 0.5%, 0);
+  }
+}
+
+.gold-particle {
+  animation: floatParticle 6s ease-in-out infinite;
+}
+.gold-particle-delay {
+  animation: floatParticle 8s ease-in-out 2s infinite;
+}
+.gold-particle-slow {
+  animation: floatParticle 10s ease-in-out 4s infinite;
+}
+.ken-burns-cinematic {
+  animation: kenBurnsSlow 14s ease-in-out infinite alternate;
+}
+
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #101010;
+}
+::-webkit-scrollbar-thumb {
+  background: #313030;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #D4AF37;
+}
