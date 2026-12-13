@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile as firebaseUpdateProfile,
   EmailAuthProvider,
@@ -50,6 +52,8 @@ export function AuthProvider({ children }) {
       return;
     }
 
+    getRedirectResult(auth).catch(() => {});
+
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
@@ -93,9 +97,17 @@ export function AuthProvider({ children }) {
       throw new Error('Firebase Google Sign-In is not configured. Check frontend/.env.');
     }
     await applyAuthPersistence(rememberMe);
-    const cred = await signInWithPopup(auth, googleProvider);
-    await refreshBackendUser();
-    return cred.user;
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      await refreshBackendUser();
+      return cred.user;
+    } catch (err) {
+      if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
+        await signInWithRedirect(auth, googleProvider);
+        return null;
+      }
+      throw err;
+    }
   };
 
   const resetPassword = async (email) => {

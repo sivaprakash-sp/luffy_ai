@@ -27,7 +27,7 @@ const NAV_ITEMS = [
 ];
 
 export default function SidebarLayout({ children }) {
-  const { user, profile } = useAuth();
+  const { user, profile, syncError } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [backendStatus, setBackendStatus] = useState(null);
@@ -142,6 +142,11 @@ export default function SidebarLayout({ children }) {
 
         {/* Backend Connection Status + User Profile Footer */}
         <div className="flex flex-col gap-2 mt-gutter-lg">
+          {syncError && (
+            <div className="px-2.5 py-1.5 rounded-md bg-error/15 border border-error/50 text-label-sm text-error">
+              Auth Sync: {syncError}
+            </div>
+          )}
           <div className="flex items-center justify-between px-2.5 py-1.5 rounded-md bg-surface-container-low border border-outline-variant/60 text-label-sm">
             <span className="flex items-center gap-1.5 text-on-surface-variant">
               <span

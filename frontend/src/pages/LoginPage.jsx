@@ -43,6 +43,32 @@ export default function LoginPage() {
     return '';
   };
 
+  const formatFirebaseError = (err) => {
+    const code = err?.code || '';
+    if (code === 'auth/operation-not-allowed') {
+      return 'This sign-in method is not enabled in Firebase Console (luffy-ai-6c5d3 -> Authentication -> Sign-in method). Enable Email/Password and Google.';
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return `Domain "${window.location.hostname}" is not authorized in Firebase Console -> Authentication -> Settings -> Authorized domains. Open http://localhost:5173/ or add this domain.`;
+    }
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+      return 'Invalid email or password. Please check your credentials or create a new account.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'An account with this email already exists. Try signing in instead.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Password is too weak. Use at least 6 characters.';
+    }
+    if (code === 'auth/popup-closed-by-user') {
+      return 'Google sign-in popup was closed before completing sign-in.';
+    }
+    if (code === 'auth/network-request-failed') {
+      return 'Network error contacting Firebase. Check your internet connection or browser shields.';
+    }
+    return err?.message?.replace('Firebase: ', '') || 'Authentication failed.';
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const validationErr = validate();
@@ -70,7 +96,7 @@ export default function LoginPage() {
         navigate('/dashboard', { replace: true });
       }
     } catch (err) {
-      const msg = err?.message?.replace('Firebase: ', '') || 'Authentication failed.';
+      const msg = formatFirebaseError(err);
       setErrorMsg(msg);
       addToast(msg, 'error');
     } finally {
@@ -82,12 +108,14 @@ export default function LoginPage() {
     setErrorMsg('');
     setSubmitting(true);
     try {
-      await loginWithGoogle(rememberMe);
-      markIntroCompleted();
-      addToast('Signed in with Google.', 'success');
-      navigate('/dashboard', { replace: true });
+      const signedInUser = await loginWithGoogle(rememberMe);
+      if (signedInUser) {
+        markIntroCompleted();
+        addToast('Signed in with Google.', 'success');
+        navigate('/dashboard', { replace: true });
+      }
     } catch (err) {
-      const msg = err?.message?.replace('Firebase: ', '') || 'Google sign-in failed.';
+      const msg = formatFirebaseError(err);
       setErrorMsg(msg);
       addToast(msg, 'error');
     } finally {
