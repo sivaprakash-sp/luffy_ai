@@ -1,14 +1,15 @@
 import json
 import os
+from pathlib import Path
 from typing import Optional
 import firebase_admin
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
-from ..config import get_settings
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from ..config import BACKEND_DIR, get_settings
 from ..models.schemas import AuthenticatedUser
 
 _bearer_scheme = HTTPBearer(auto_error=False)
@@ -33,12 +34,16 @@ def init_firebase_admin() -> bool:
             _has_service_account = True
             return True
 
-        if settings.firebase_service_account_path and os.path.exists(settings.firebase_service_account_path):
-            cred = credentials.Certificate(settings.firebase_service_account_path)
-            firebase_admin.initialize_app(cred)
-            _firebase_initialized = True
-            _has_service_account = True
-            return True
+        if settings.firebase_service_account_path:
+            raw_path = Path(settings.firebase_service_account_path)
+            candidates = [raw_path] if raw_path.is_absolute() else [raw_path, BACKEND_DIR / raw_path, BACKEND_DIR.parent / raw_path]
+            resolved = next((p for p in candidates if p.exists()), None)
+            if resolved is not None:
+                cred = credentials.Certificate(str(resolved))
+                firebase_admin.initialize_app(cred)
+                _firebase_initialized = True
+                _has_service_account = True
+                return True
 
         if settings.firebase_project_id:
             firebase_admin.initialize_app(options={"projectId": settings.firebase_project_id})
