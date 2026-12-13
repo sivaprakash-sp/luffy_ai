@@ -1,7 +1,8 @@
 import axios from 'axios';
 import { auth } from '../config/firebase';
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+export const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? '/api' : 'http://localhost:8000/api');
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -112,6 +113,20 @@ export const api = {
   // Analytics
   getAnalyticsOverview: (period = 'weekly') =>
     apiClient.get('/analytics/overview', { params: { period } }).then((r) => r.data),
+
+  // Voice AI Assistant
+  voiceRespond: ({ transcript = '', conversationId = null, language = 'English (US)', responseStyle = 'concise', audioBlob = null }) => {
+    const formData = new FormData();
+    formData.append('transcript', transcript);
+    if (conversationId) formData.append('conversation_id', conversationId);
+    formData.append('language', language);
+    formData.append('response_style', responseStyle);
+    if (audioBlob) {
+      const ext = audioBlob.type?.includes('ogg') ? 'ogg' : audioBlob.type?.includes('mp4') ? 'm4a' : 'webm';
+      formData.append('audio', audioBlob, `voice-input.${ext}`);
+    }
+    return apiClient.post('/voice/respond', formData).then((r) => r.data);
+  },
 };
 
 export default apiClient;

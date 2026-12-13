@@ -14,6 +14,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  Volume2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
@@ -438,6 +439,21 @@ export default function MainChatPage() {
                           <span className="text-label-sm">Regenerate</span>
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!window.speechSynthesis) return;
+                          window.speechSynthesis.cancel();
+                          const cleanText = (msg.content || '').replace(/```[\s\S]*?```/g, 'Code snippet.').replace(/[*`#]/g, '');
+                          window.speechSynthesis.speak(new SpeechSynthesisUtterance(cleanText));
+                        }}
+                        aria-label="Read response aloud"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-surface-container border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary transition-colors"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span className="text-label-sm">Listen</span>
+                      </button>
 
                       <button
                         type="button"

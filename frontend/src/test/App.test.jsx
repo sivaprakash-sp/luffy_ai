@@ -9,6 +9,7 @@ import ChatHistoryPage from '../pages/ChatHistoryPage';
 import ExploreToolsPage from '../pages/ExploreToolsPage';
 import ProfileSettingsPage from '../pages/ProfileSettingsPage';
 import TopicAnalyticsPage from '../pages/TopicAnalyticsPage';
+import VoiceAssistantPage from '../pages/VoiceAssistantPage';
 import ProtectedRoute, { INTRO_COMPLETED_KEY } from '../components/ProtectedRoute';
 import { ToastProvider } from '../components/Toast';
 
@@ -117,6 +118,13 @@ const mockApi = vi.hoisted(() => ({
     ],
     learning_categories: ['Code & Debug', 'System Design'],
     productivity_insight: 'Peak window is 09:00–11:00 UTC.',
+  }),
+  voiceRespond: vi.fn().mockResolvedValue({
+    conversation_id: 'conv-voice-1',
+    user_message: { id: 'vu1', role: 'user', content: 'Hello Voice Luffy' },
+    assistant_message: { id: 'va1', role: 'assistant', content: 'Hello! Voice assistant is ready.' },
+    speech_text: 'Hello! Voice assistant is ready.',
+    model: 'gemini-3.5-flash',
   }),
 }));
 
@@ -307,6 +315,26 @@ describe('Luffy AI Complete Application Test Suite', () => {
     await waitFor(() => {
       expect(screen.getByText('42')).toBeInTheDocument();
       expect(screen.getByText('Peak window is 09:00–11:00 UTC.')).toBeInTheDocument();
+    });
+  });
+
+  it('renders Voice AI Assistant and sends voice/text turns to backend', async () => {
+    mockAuthState.user = { uid: 'test-uid', email: 'test@luffy.ai' };
+    renderWithProviders(
+      <Routes>
+        <Route path="/voice" element={<VoiceAssistantPage />} />
+      </Routes>,
+      '/voice'
+    );
+
+    expect(screen.getByText('Voice AI Assistant')).toBeInTheDocument();
+    const input = screen.getByPlaceholderText(/or type a message to hear luffy ai respond/i);
+    fireEvent.change(input, { target: { value: 'Hello Voice Luffy' } });
+    fireEvent.click(screen.getByRole('button', { name: /send to voice ai/i }));
+
+    await waitFor(() => {
+      expect(mockApi.voiceRespond).toHaveBeenCalled();
+      expect(screen.getByText('Hello! Voice assistant is ready.')).toBeInTheDocument();
     });
   });
 });

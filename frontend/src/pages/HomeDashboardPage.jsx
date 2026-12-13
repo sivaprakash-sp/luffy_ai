@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowUp,
+  AudioLines,
   BarChart3,
   Clock,
   Code2,
@@ -230,6 +231,14 @@ export default function HomeDashboardPage() {
                     <span className="text-label-sm">{listening ? 'Listening...' : 'Voice'}</span>
                   </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/voice')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container hover:bg-surface-container-high border border-primary/30 text-primary hover:text-secondary transition-colors"
+                >
+                  <AudioLines className="w-4 h-4" />
+                  <span className="text-label-sm">Voice AI Mode</span>
+                </button>
                 <button
                   type="submit"
                   disabled={startingChat}

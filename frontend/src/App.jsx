@@ -12,6 +12,7 @@ import ChatHistoryPage from './pages/ChatHistoryPage';
 import ExploreToolsPage from './pages/ExploreToolsPage';
 import ProfileSettingsPage from './pages/ProfileSettingsPage';
 import TopicAnalyticsPage from './pages/TopicAnalyticsPage';
+import VoiceAssistantPage from './pages/VoiceAssistantPage';
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -122,6 +123,14 @@ export default function App() {
               element={
                 <ProtectedShell>
                   <TopicAnalyticsPage />
+                </ProtectedShell>
+              }
+            />
+            <Route
+              path="/voice"
+              element={
+                <ProtectedShell>
+                  <VoiceAssistantPage />
                 </ProtectedShell>
               }
             />

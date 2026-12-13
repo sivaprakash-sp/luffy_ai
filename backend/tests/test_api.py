@@ -204,3 +204,38 @@ def test_file_parser_and_topic_classifier():
     assert classify_topic("How do Redis cache and API webhooks scale?") == "System Design"
     assert classify_topic("Any prompt", tool_id="math-assistant") == "Study & Math"
 
+
+def test_voice_ai_assistant_transcript_and_audio(client_factory, mock_gemini):
+    client = client_factory(uid="uid-voice", email="voice@luffy.ai", name="VoiceTester")
+    client.post("/api/auth/sync")
+
+    # 1. Transcript turn
+    res1 = client.post(
+        "/api/voice/respond",
+        data={
+            "transcript": "Explain quantum computing briefly",
+            "language": "English (US)",
+            "response_style": "concise",
+        },
+    )
+    assert res1.status_code == 200
+    d1 = res1.json()
+    assert d1["conversation_id"]
+    assert d1["user_message"]["content"] == "Explain quantum computing briefly"
+    assert d1["speech_text"]
+    conv_id = d1["conversation_id"]
+
+    # 2. Follow-up audio clip turn in the same conversation
+    audio_file = io.BytesIO(b"RIFF\x00\x00\x00\x00WAVEfmt ")
+    res2 = client.post(
+        "/api/voice/respond",
+        data={"conversation_id": conv_id, "transcript": ""},
+        files={"audio": ("clip.webm", audio_file, "audio/webm")},
+    )
+    assert res2.status_code == 200
+    d2 = res2.json()
+    assert d2["conversation_id"] == conv_id
+    assert len(mock_gemini.calls[-1]["history"]) == 2
+    assert mock_gemini.calls[-1]["attachments"][0]["mime_type"] == "audio/webm"
+
+

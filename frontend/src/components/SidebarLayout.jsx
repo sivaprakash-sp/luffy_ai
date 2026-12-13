@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
+  AudioLines,
   BarChart3,
   ChevronRight,
   Compass,
@@ -13,10 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Home', mobileLabel: 'Home', icon: Home },
   { to: '/chat', label: 'Main Chat', mobileLabel: 'Chat', icon: MessageSquare },
+  { to: '/voice', label: 'Voice AI Assistant', mobileLabel: 'Voice', icon: AudioLines },
   { to: '/history', label: 'Chat History', mobileLabel: 'History', icon: History },
   { to: '/tools', label: 'Explore AI Tools', mobileLabel: 'Tools', icon: Compass },
   { to: '/analytics', label: 'Topic Analytics & Insights', mobileLabel: 'Insights', icon: BarChart3 },
@@ -27,6 +30,22 @@ export default function SidebarLayout({ children }) {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [backendStatus, setBackendStatus] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .health()
+      .then((h) => {
+        if (!cancelled) setBackendStatus(h);
+      })
+      .catch(() => {
+        if (!cancelled) setBackendStatus({ status: 'offline' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const displayName = profile?.display_name || user?.displayName || user?.email?.split('@')[0] || 'Luffy User';
   const email = profile?.email || user?.email || '';
@@ -121,26 +140,52 @@ export default function SidebarLayout({ children }) {
           </nav>
         </div>
 
-        {/* User Profile Footer */}
-        <Link
-          to="/settings"
-          onClick={() => setMobileOpen(false)}
-          className="flex items-center gap-gutter-sm p-2.5 rounded-lg bg-surface-container border border-outline-variant hover:border-primary transition-colors duration-state-change mt-gutter-lg"
-        >
-          <img
-            src={avatarSrc}
-            alt={displayName}
-            onError={(e) => {
-              e.currentTarget.src = '/assets/default-avatar.jpg';
-            }}
-            className="w-9 h-9 rounded-full object-cover shrink-0 border border-outline-variant"
-          />
-          <div className="flex flex-col min-w-0 flex-1">
-            <span className="font-label text-label-md text-on-surface truncate">{displayName}</span>
-            <span className="text-body-sm text-on-surface-variant truncate">{email}</span>
+        {/* Backend Connection Status + User Profile Footer */}
+        <div className="flex flex-col gap-2 mt-gutter-lg">
+          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-md bg-surface-container-low border border-outline-variant/60 text-label-sm">
+            <span className="flex items-center gap-1.5 text-on-surface-variant">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  backendStatus?.status === 'ok' && backendStatus?.gemini_configured && backendStatus?.mongodb_configured
+                    ? 'bg-success'
+                    : backendStatus?.status === 'ok'
+                    ? 'bg-warning'
+                    : 'bg-error'
+                }`}
+              />
+              <span>
+                {backendStatus?.status === 'ok'
+                  ? backendStatus.gemini_model || 'API Connected'
+                  : backendStatus
+                  ? 'Backend Offline'
+                  : 'Checking API...'}
+              </span>
+            </span>
+            {backendStatus?.mongodb_configured && (
+              <span className="text-primary font-label">DB Live</span>
+            )}
           </div>
-          <ChevronRight className="w-4 h-4 text-on-surface-variant shrink-0" />
-        </Link>
+
+          <Link
+            to="/settings"
+            onClick={() => setMobileOpen(false)}
+            className="flex items-center gap-gutter-sm p-2.5 rounded-lg bg-surface-container border border-outline-variant hover:border-primary transition-colors duration-state-change"
+          >
+            <img
+              src={avatarSrc}
+              alt={displayName}
+              onError={(e) => {
+                e.currentTarget.src = '/assets/default-avatar.jpg';
+              }}
+              className="w-9 h-9 rounded-full object-cover shrink-0 border border-outline-variant"
+            />
+            <div className="flex flex-col min-w-0 flex-1">
+              <span className="font-label text-label-md text-on-surface truncate">{displayName}</span>
+              <span className="text-body-sm text-on-surface-variant truncate">{email}</span>
+            </div>
+            <ChevronRight className="w-4 h-4 text-on-surface-variant shrink-0" />
+          </Link>
+        </div>
       </aside>
 
       {/* Main Content Area */}

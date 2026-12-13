@@ -68,6 +68,12 @@ TOOL_SYSTEM_PROMPTS: Dict[str, str] = {
         "You are currently operating as the Luffy AI PDF Assistant. "
         "Answer questions grounded strictly in the provided PDF text, citing page markers like [Page N] whenever present."
     ),
+    "voice-assistant": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are currently operating as the Luffy Voice AI Assistant. "
+        "Respond naturally, warmly, and concisely in a conversational spoken style suitable for text-to-speech playback. "
+        "Avoid heavy markdown tables or long lists unless explicitly requested."
+    ),
 }
 
 TOPIC_KEYWORDS: Dict[str, List[str]] = {
@@ -153,6 +159,13 @@ class GeminiService:
                     parts.append(
                         types.Part.from_bytes(
                             data=att["image_bytes"],
+                            mime_type=att["mime_type"],
+                        )
+                    )
+                elif att.get("audio_bytes") and att.get("mime_type"):
+                    parts.append(
+                        types.Part.from_bytes(
+                            data=att["audio_bytes"],
                             mime_type=att["mime_type"],
                         )
                     )

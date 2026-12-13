@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from .config import get_settings
 from .database import close_db, init_db
 from .middleware.auth import init_firebase_admin
-from .routers import analytics, auth, chat, conversations, settings, tools
+from .routers import analytics, auth, chat, conversations, settings, tools, voice
 from .services.gemini_service import get_gemini_service
 
 
@@ -65,6 +65,7 @@ def create_app() -> FastAPI:
     app.include_router(conversations.router)
     app.include_router(chat.router)
     app.include_router(tools.router)
+    app.include_router(voice.router)
     app.include_router(settings.router)
     app.include_router(analytics.router)
     return app
