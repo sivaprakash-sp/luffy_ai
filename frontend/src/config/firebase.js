@@ -9,13 +9,13 @@ import {
 } from 'firebase/auth';
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || '',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyA6jxPAhLIxjiUW0uSk8qzjU9GE7aVaK9c',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'luffy-ai-6c5d3.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'luffy-ai-6c5d3',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'luffy-ai-6c5d3.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '246674075223',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:246674075223:web:ff6ee3d7c5adf13efd7d12',
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-B1X9MWE15W',
 };
 
 export const isFirebaseConfigured = Boolean(
