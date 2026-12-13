@@ -17,8 +17,9 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash"
     gemini_image_model: str = "gemini-3.1-flash-image"
 
-    # MongoDB Atlas
+    # MongoDB Atlas (plus optional local MongoDB fallback)
     mongodb_uri: str = ""
+    mongodb_fallback_uri: str = ""
     mongodb_db_name: str = "luffy_ai"
 
     # Firebase Admin SDK

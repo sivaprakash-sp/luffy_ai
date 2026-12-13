@@ -8,38 +8,66 @@ from .config import get_settings
 _client: Optional[MongoClient] = None
 _db: Optional[Database] = None
 _last_db_error: Optional[str] = None
+_db_mode: Optional[str] = None
+
+
+def _connect_uri(uri: str) -> MongoClient:
+    kwargs = {"serverSelectionTimeoutMS": 5000}
+    if uri.startswith("mongodb+srv://") or "tls=true" in uri.lower():
+        kwargs["tlsCAFile"] = certifi.where()
+    client = MongoClient(uri, **kwargs)
+    client.admin.command("ping")
+    return client
 
 
 def init_db(client: Optional[MongoClient] = None, db_name: Optional[str] = None) -> Database:
-    """Initialize the MongoDB client, select the database, and ensure indexes."""
-    global _client, _db, _last_db_error
+    """Initialize MongoDB (Atlas primary with optional local MongoDB fallback) and ensure indexes."""
+    global _client, _db, _last_db_error, _db_mode
     settings = get_settings()
 
     if client is not None:
         _client = client
+        _last_db_error = None
+        _db_mode = "custom"
     else:
-        if not settings.mongodb_uri:
+        if not settings.mongodb_uri and not settings.mongodb_fallback_uri:
             _last_db_error = "MONGODB_URI is not configured in backend/.env."
             raise RuntimeError(_last_db_error)
-        kwargs = {"serverSelectionTimeoutMS": 5000}
-        if settings.mongodb_uri.startswith("mongodb+srv://") or "tls=true" in settings.mongodb_uri.lower():
-            kwargs["tlsCAFile"] = certifi.where()
-        try:
-            _client = MongoClient(settings.mongodb_uri, **kwargs)
-            _client.admin.command("ping")
-            _last_db_error = None
-        except PyMongoError as exc:
-            _client = None
+
+        atlas_err: Optional[str] = None
+        if settings.mongodb_uri:
+            try:
+                _client = _connect_uri(settings.mongodb_uri)
+                _last_db_error = None
+                _db_mode = "atlas"
+            except PyMongoError as exc:
+                _client = None
+                msg = str(exc)
+                if "TLSV1_ALERT_INTERNAL_ERROR" in msg or "ServerSelectionTimeoutError" in type(exc).__name__:
+                    atlas_err = (
+                        "MongoDB Atlas rejected the TLS connection. Check MongoDB Atlas -> Security -> Network Access "
+                        "and whitelist your current IP address (or 0.0.0.0/0 for development)."
+                    )
+                else:
+                    atlas_err = f"MongoDB Atlas connection failed: {msg}"
+
+        if _client is None and settings.mongodb_fallback_uri:
+            try:
+                _client = _connect_uri(settings.mongodb_fallback_uri)
+                _last_db_error = atlas_err
+                _db_mode = "local"
+            except PyMongoError as exc:
+                _client = None
+                _db = None
+                _db_mode = None
+                _last_db_error = f"{atlas_err or ''} | Fallback MongoDB failed: {exc}".strip(" |")
+                raise RuntimeError(_last_db_error) from exc
+
+        if _client is None:
             _db = None
-            msg = str(exc)
-            if "TLSV1_ALERT_INTERNAL_ERROR" in msg or "ServerSelectionTimeoutError" in type(exc).__name__:
-                _last_db_error = (
-                    "MongoDB Atlas rejected the TLS connection. Check MongoDB Atlas -> Security -> Network Access "
-                    "and whitelist your current IP address (or 0.0.0.0/0 for development)."
-                )
-            else:
-                _last_db_error = f"MongoDB connection failed: {msg}"
-            raise RuntimeError(_last_db_error) from exc
+            _db_mode = None
+            _last_db_error = atlas_err or "MongoDB connection failed."
+            raise RuntimeError(_last_db_error)
 
     target_db_name = db_name or settings.mongodb_db_name or "luffy_ai"
     _db = _client[target_db_name]
@@ -68,14 +96,15 @@ def get_db() -> Database:
     return _db
 
 
-def get_db_status() -> tuple[bool, Optional[str]]:
-    return (_db is not None and _last_db_error is None), _last_db_error
+def get_db_status() -> tuple[bool, Optional[str], Optional[str]]:
+    return (_db is not None), _last_db_error, _db_mode
 
 
 def close_db() -> None:
     """Close the MongoDB connection cleanly on shutdown."""
-    global _client, _db
+    global _client, _db, _db_mode
     if _client is not None:
         _client.close()
     _client = None
     _db = None
+    _db_mode = None

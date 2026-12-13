@@ -164,7 +164,9 @@ export default function SidebarLayout({ children }) {
               </span>
             </span>
             {backendStatus?.mongodb_connected ? (
-              <span className="text-primary font-label">DB Live</span>
+              <span className="text-primary font-label">
+                {backendStatus.mongodb_mode === 'local' ? 'Local DB' : 'Atlas Live'}
+              </span>
             ) : backendStatus?.mongodb_error ? (
               <span className="text-error font-label" title={backendStatus.mongodb_error}>Check IP</span>
             ) : null}

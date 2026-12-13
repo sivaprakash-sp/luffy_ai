@@ -48,11 +48,11 @@ def create_app() -> FastAPI:
     @app.get("/api/health")
     def health_check():
         gemini = get_gemini_service()
-        db_ok, db_err = get_db_status()
-        if not db_ok and app_settings.mongodb_uri:
+        db_ok, db_err, db_mode = get_db_status()
+        if not db_ok and (app_settings.mongodb_uri or app_settings.mongodb_fallback_uri):
             try:
                 init_db()
-                db_ok, db_err = get_db_status()
+                db_ok, db_err, db_mode = get_db_status()
             except RuntimeError as exc:
                 db_ok = False
                 db_err = str(exc)
@@ -61,8 +61,9 @@ def create_app() -> FastAPI:
             "service": "luffy-ai-backend",
             "gemini_configured": gemini.is_configured,
             "gemini_model": gemini.model,
-            "mongodb_configured": bool(app_settings.mongodb_uri),
+            "mongodb_configured": bool(app_settings.mongodb_uri or app_settings.mongodb_fallback_uri),
             "mongodb_connected": db_ok,
+            "mongodb_mode": db_mode,
             "mongodb_error": db_err,
             "firebase_configured": bool(
                 app_settings.firebase_service_account_path
