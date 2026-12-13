@@ -3,7 +3,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from .config import get_settings
-from .database import close_db, init_db
+from .database import close_db, get_db_status, init_db
 from .middleware.auth import init_firebase_admin
 from .routers import analytics, auth, chat, conversations, settings, tools, voice
 from .services.gemini_service import get_gemini_service
@@ -48,12 +48,22 @@ def create_app() -> FastAPI:
     @app.get("/api/health")
     def health_check():
         gemini = get_gemini_service()
+        db_ok, db_err = get_db_status()
+        if not db_ok and app_settings.mongodb_uri:
+            try:
+                init_db()
+                db_ok, db_err = get_db_status()
+            except RuntimeError as exc:
+                db_ok = False
+                db_err = str(exc)
         return {
             "status": "ok",
             "service": "luffy-ai-backend",
             "gemini_configured": gemini.is_configured,
             "gemini_model": gemini.model,
             "mongodb_configured": bool(app_settings.mongodb_uri),
+            "mongodb_connected": db_ok,
+            "mongodb_error": db_err,
             "firebase_configured": bool(
                 app_settings.firebase_service_account_path
                 or app_settings.firebase_service_account_json

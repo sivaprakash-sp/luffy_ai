@@ -37,10 +37,13 @@ export default function MainChatPage() {
   const [streamingText, setStreamingText] = useState('');
   const [copiedId, setCopiedId] = useState(null);
   const [listening, setListening] = useState(false);
+  const [recordingAudio, setRecordingAudio] = useState(false);
   const [modelName, setModelName] = useState('Gemini AI');
 
   const bottomRef = useRef(null);
   const recognitionRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
   const initialTriggeredRef = useRef(false);
 
   const avatarSrc = profile?.photo_url || user?.photoURL || '/assets/default-avatar.jpg';
@@ -97,8 +100,9 @@ export default function MainChatPage() {
   }, [conversationId, location.state]);
 
   const sendStreamMessage = async (targetConvId, text, attachedList = []) => {
-    const clean = text.trim();
-    if (!clean) return;
+    const clean = (text || '').trim();
+    if (!clean && attachedList.length === 0) return;
+    const effectiveText = clean || 'Analyze the attached file(s) and respond helpfully.';
 
     setStreaming(true);
     setStreamingText('');
@@ -109,7 +113,7 @@ export default function MainChatPage() {
     const optimisticUser = {
       id: tempUserMsgId,
       role: 'user',
-      content: clean,
+      content: effectiveText,
       attachments: attachedList.map((f) => ({ filename: f.name })),
       created_at: new Date().toISOString(),
     };
@@ -119,7 +123,7 @@ export default function MainChatPage() {
       let acc = '';
       await api.streamChatMessage({
         conversationId: targetConvId,
-        content: clean,
+        content: effectiveText,
         files: attachedList,
         onEvent: (evt) => {
           if (evt.type === 'user_message' && evt.message) {
@@ -152,13 +156,14 @@ export default function MainChatPage() {
     e.preventDefault();
     if (streaming) return;
     const clean = input.trim();
-    if (!clean) return;
+    if (!clean && files.length === 0) return;
 
     let targetId = conversationId;
     if (!targetId) {
       try {
+        const titleSeed = clean || files[0]?.name || 'Attached File';
         const created = await api.createConversation({
-          title: clean.slice(0, 58) + (clean.length > 58 ? '...' : ''),
+          title: titleSeed.slice(0, 58) + (titleSeed.length > 58 ? '...' : ''),
         });
         setConversation(created);
         targetId = created.id;
@@ -249,15 +254,62 @@ export default function MainChatPage() {
     }
   };
 
+  const startDirectAudioMessage = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      addToast('Voice recording is not supported in this browser.', 'error');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setRecordingAudio(false);
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        if (blob.size > 0) {
+          const audioFile = new File([blob], 'voice-message.webm', { type: blob.type || 'audio/webm' });
+          let targetId = conversationId;
+          if (!targetId) {
+            try {
+              const created = await api.createConversation({ title: 'Voice Message' });
+              setConversation(created);
+              targetId = created.id;
+              navigate(`/chat/${created.id}`, { replace: true });
+            } catch (err) {
+              addToast(err?.response?.data?.detail || 'Could not start conversation.', 'error');
+              return;
+            }
+          }
+          await sendStreamMessage(targetId, input.trim() || 'Listen to this voice message and respond.', [audioFile]);
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecordingAudio(true);
+      addToast('Recording voice message... Tap mic again to send.', 'info');
+    } catch (err) {
+      setRecordingAudio(false);
+      addToast(err?.message || 'Microphone permission denied.', 'error');
+    }
+  };
+
   const toggleVoice = () => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      addToast('Voice input is not supported in this browser.', 'error');
+    if (recordingAudio && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
       return;
     }
     if (listening && recognitionRef.current) {
       recognitionRef.current.stop();
       setListening(false);
+      return;
+    }
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      startDirectAudioMessage();
       return;
     }
     const rec = new SpeechRecognition();
@@ -267,7 +319,14 @@ export default function MainChatPage() {
       const transcript = event.results?.[0]?.[0]?.transcript || '';
       setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
     };
-    rec.onerror = () => setListening(false);
+    rec.onerror = (event) => {
+      setListening(false);
+      if (event.error === 'network' || event.error === 'service-not-allowed') {
+        startDirectAudioMessage();
+      } else {
+        addToast(`Voice input error: ${event.error}`, 'error');
+      }
+    };
     rec.onend = () => setListening(false);
     recognitionRef.current = rec;
     setListening(true);
@@ -524,21 +583,31 @@ export default function MainChatPage() {
         <form onSubmit={handleSend} className="max-w-3xl mx-auto flex flex-col gap-2">
           {files.length > 0 && (
             <div className="flex flex-wrap gap-2 px-1">
-              {files.map((f, idx) => (
-                <span
-                  key={`${f.name}-${idx}`}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface border border-outline-variant text-label-sm text-on-surface"
-                >
-                  {f.name}
-                  <button
-                    type="button"
-                    onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
-                    className="text-on-surface-variant hover:text-error"
+              {files.map((f, idx) => {
+                const isImg = f.type?.startsWith('image/');
+                return (
+                  <span
+                    key={`${f.name}-${idx}`}
+                    className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-surface border border-primary/40 text-label-sm text-on-surface"
                   >
-                    ×
-                  </button>
-                </span>
-              ))}
+                    {isImg && (
+                      <img
+                        src={URL.createObjectURL(f)}
+                        alt={f.name}
+                        className="w-7 h-7 rounded object-cover border border-outline-variant"
+                      />
+                    )}
+                    <span className="max-w-[160px] truncate">{f.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-on-surface-variant hover:text-error"
+                    >
+                      ×
+                    </button>
+                  </span>
+                );
+              })}
             </div>
           )}
 
@@ -551,8 +620,13 @@ export default function MainChatPage() {
               <input
                 type="file"
                 multiple
+                accept="image/*,.pdf,.txt,.md,.csv,.json,.py,.js,.ts,.jsx,.tsx,.sql,audio/*"
                 className="hidden"
-                onChange={(e) => setFiles(Array.from(e.target.files || []))}
+                onChange={(e) => {
+                  const selected = Array.from(e.target.files || []);
+                  if (selected.length) setFiles((prev) => [...prev, ...selected]);
+                  e.target.value = '';
+                }}
               />
             </label>
 
@@ -560,7 +634,7 @@ export default function MainChatPage() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Message Luffy AI..."
+              placeholder={files.length > 0 ? 'Add a question about your attachment (optional)...' : 'Message Luffy AI...'}
               disabled={streaming}
               className="flex-1 bg-transparent border-0 text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0 focus:outline-none py-2"
             />
@@ -570,17 +644,17 @@ export default function MainChatPage() {
               onClick={toggleVoice}
               aria-label="Voice input"
               className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                listening
-                  ? 'bg-primary-container text-primary'
+                listening || recordingAudio
+                  ? 'bg-primary-container text-primary animate-pulse'
                   : 'text-on-surface-variant hover:text-primary hover:bg-surface-container'
               }`}
             >
-              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              {listening || recordingAudio ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
             </button>
 
             <button
               type="submit"
-              disabled={streaming || !input.trim()}
+              disabled={streaming || (!input.trim() && files.length === 0)}
               aria-label="Send message"
               className="w-10 h-10 rounded-md bg-gradient-to-r from-primary to-secondary text-on-primary flex items-center justify-center shrink-0 hover:opacity-90 active:scale-95 transition-transform disabled:opacity-50"
             >

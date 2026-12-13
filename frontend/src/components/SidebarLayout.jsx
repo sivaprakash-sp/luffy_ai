@@ -146,7 +146,7 @@ export default function SidebarLayout({ children }) {
             <span className="flex items-center gap-1.5 text-on-surface-variant">
               <span
                 className={`w-2 h-2 rounded-full ${
-                  backendStatus?.status === 'ok' && backendStatus?.gemini_configured && backendStatus?.mongodb_configured
+                  backendStatus?.status === 'ok' && backendStatus?.gemini_configured && backendStatus?.mongodb_connected
                     ? 'bg-success'
                     : backendStatus?.status === 'ok'
                     ? 'bg-warning'
@@ -155,15 +155,19 @@ export default function SidebarLayout({ children }) {
               />
               <span>
                 {backendStatus?.status === 'ok'
-                  ? backendStatus.gemini_model || 'API Connected'
+                  ? backendStatus.mongodb_connected
+                    ? backendStatus.gemini_model || 'API Connected'
+                    : 'Atlas DB Blocked'
                   : backendStatus
                   ? 'Backend Offline'
                   : 'Checking API...'}
               </span>
             </span>
-            {backendStatus?.mongodb_configured && (
+            {backendStatus?.mongodb_connected ? (
               <span className="text-primary font-label">DB Live</span>
-            )}
+            ) : backendStatus?.mongodb_error ? (
+              <span className="text-error font-label" title={backendStatus.mongodb_error}>Check IP</span>
+            ) : null}
           </div>
 
           <Link

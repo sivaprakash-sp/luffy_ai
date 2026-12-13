@@ -176,6 +176,14 @@ class GeminiService:
         contents.append(types.Content(role="user", parts=parts))
         return contents
 
+    def _fallback_models(self) -> List[str]:
+        candidates = [self.model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+        seen = []
+        for m in candidates:
+            if m and m not in seen:
+                seen.append(m)
+        return seen
+
     def generate_reply(
         self,
         history: List[Dict[str, Any]],
@@ -183,19 +191,30 @@ class GeminiService:
         tool_id: str = "general",
         attachments: Optional[List[Dict[str, Any]]] = None,
     ) -> str:
-        """Generate a complete non-streaming Gemini reply with conversation context."""
+        """Generate a complete non-streaming Gemini reply with conversation context and 503 fallback."""
         client = self._get_client()
         system_instruction = TOOL_SYSTEM_PROMPTS.get(tool_id or "general", LUFFY_SYSTEM_INSTRUCTION)
         contents = self._build_contents(history, message, attachments)
-        response = client.models.generate_content(
-            model=self.model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                temperature=0.7,
-            ),
-        )
-        return (response.text or "").strip()
+        last_exc: Optional[Exception] = None
+        for model_name in self._fallback_models():
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        temperature=0.7,
+                    ),
+                )
+                return (response.text or "").strip()
+            except Exception as exc:
+                last_exc = exc
+                err_str = str(exc)
+                if "503" in err_str or "UNAVAILABLE" in err_str or "429" in err_str:
+                    logger.warning("Model %s temporarily unavailable (%s), trying fallback...", model_name, err_str[:120])
+                    continue
+                raise
+        raise last_exc or RuntimeError("All Gemini models failed.")
 
     def stream_reply(
         self,
@@ -204,22 +223,37 @@ class GeminiService:
         tool_id: str = "general",
         attachments: Optional[List[Dict[str, Any]]] = None,
     ) -> Generator[str, None, None]:
-        """Yield incremental text chunks from Gemini streaming API."""
+        """Yield incremental text chunks from Gemini streaming API with 503 fallback."""
         client = self._get_client()
         system_instruction = TOOL_SYSTEM_PROMPTS.get(tool_id or "general", LUFFY_SYSTEM_INSTRUCTION)
         contents = self._build_contents(history, message, attachments)
-        stream = client.models.generate_content_stream(
-            model=self.model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                temperature=0.7,
-            ),
-        )
-        for chunk in stream:
-            text = getattr(chunk, "text", None)
-            if text:
-                yield text
+        last_exc: Optional[Exception] = None
+        for model_name in self._fallback_models():
+            yielded_any = False
+            try:
+                stream = client.models.generate_content_stream(
+                    model=model_name,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        temperature=0.7,
+                    ),
+                )
+                for chunk in stream:
+                    text = getattr(chunk, "text", None)
+                    if text:
+                        yielded_any = True
+                        yield text
+                return
+            except Exception as exc:
+                last_exc = exc
+                err_str = str(exc)
+                if not yielded_any and ("503" in err_str or "UNAVAILABLE" in err_str or "429" in err_str):
+                    logger.warning("Streaming model %s unavailable (%s), trying fallback...", model_name, err_str[:120])
+                    continue
+                raise
+        if last_exc:
+            raise last_exc
 
     def generate_image(self, prompt: str, aspect_ratio: str = "1:1") -> Dict[str, Any]:
         """

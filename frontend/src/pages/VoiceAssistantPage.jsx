@@ -44,6 +44,7 @@ export default function VoiceAssistantPage() {
   const transcriptRef = useRef('');
   const handsFreeRef = useRef(false);
   const statusRef = useRef('idle');
+  const fallbackToRecordingRef = useRef(false);
 
   useEffect(() => {
     handsFreeRef.current = handsFree;
@@ -259,6 +260,7 @@ export default function VoiceAssistantPage() {
       rec.continuous = false;
 
       transcriptRef.current = '';
+      fallbackToRecordingRef.current = false;
       setTranscript('');
 
       rec.onresult = (event) => {
@@ -273,7 +275,7 @@ export default function VoiceAssistantPage() {
       rec.onerror = (event) => {
         recognitionRef.current = null;
         if (event.error === 'network' || event.error === 'service-not-allowed') {
-          // Seamless fallback to MediaRecorder -> Gemini multimodal audio
+          fallbackToRecordingRef.current = true;
           startAudioRecording();
         } else if (event.error !== 'aborted') {
           setStatus('idle');
@@ -283,6 +285,10 @@ export default function VoiceAssistantPage() {
 
       rec.onend = () => {
         recognitionRef.current = null;
+        if (fallbackToRecordingRef.current) {
+          fallbackToRecordingRef.current = false;
+          return;
+        }
         const finalText = transcriptRef.current.trim();
         if (finalText) {
           submitToBackend({ text: finalText });

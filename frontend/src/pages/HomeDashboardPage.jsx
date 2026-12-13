@@ -97,15 +97,17 @@ export default function HomeDashboardPage() {
 
   const launchChatWithPrompt = async (initialPrompt, files = []) => {
     const clean = (initialPrompt || '').trim();
-    if (!clean) return;
+    if (!clean && files.length === 0) return;
+    const effectivePrompt = clean || 'Analyze the attached file(s) and respond helpfully.';
     setStartingChat(true);
     try {
+      const titleSeed = clean || files[0]?.name || 'New Chat';
       const conv = await api.createConversation({
-        title: clean.slice(0, 58) + (clean.length > 58 ? '...' : ''),
+        title: titleSeed.slice(0, 58) + (titleSeed.length > 58 ? '...' : ''),
         tool_id: 'general',
       });
       navigate(`/chat/${conv.id}`, {
-        state: { initialPrompt: clean, initialFiles: files },
+        state: { initialPrompt: effectivePrompt, initialFiles: files },
       });
     } catch (err) {
       addToast(err?.response?.data?.detail || 'Could not start chat.', 'error');
@@ -116,8 +118,8 @@ export default function HomeDashboardPage() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!prompt.trim()) {
-      addToast('Type a prompt to ask Luffy AI.', 'info');
+    if (!prompt.trim() && attachedFiles.length === 0) {
+      addToast('Type a prompt or attach a file to ask Luffy AI.', 'info');
       return;
     }
     launchChatWithPrompt(prompt, attachedFiles);
@@ -213,8 +215,13 @@ export default function HomeDashboardPage() {
                     <input
                       type="file"
                       multiple
+                      accept="image/*,.pdf,.txt,.md,.csv,.json,.py,.js,.ts,.jsx,.tsx,.sql,audio/*"
                       className="hidden"
-                      onChange={(e) => setAttachedFiles(Array.from(e.target.files || []))}
+                      onChange={(e) => {
+                        const selected = Array.from(e.target.files || []);
+                        if (selected.length) setAttachedFiles((prev) => [...prev, ...selected]);
+                        e.target.value = '';
+                      }}
                     />
                   </label>
                   <button

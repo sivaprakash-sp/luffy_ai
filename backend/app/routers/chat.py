@@ -140,6 +140,14 @@ async def _parse_uploaded_files(files: List[UploadFile]) -> tuple[List[Dict[str,
                     "image_bytes": data,
                 }
             )
+        elif mime_type.startswith("audio/"):
+            parsed_for_gemini.append(
+                {
+                    "filename": f.filename or "voice.webm",
+                    "mime_type": mime_type.split(";")[0].strip(),
+                    "audio_bytes": data,
+                }
+            )
         else:
             parsed_for_gemini.append(
                 {
@@ -190,7 +198,7 @@ def send_message(
 @router.post("/{conversation_id}/stream")
 async def stream_message(
     conversation_id: str,
-    content: str = Form(...),
+    content: str = Form(default=""),
     tool_id: Optional[str] = Form(default=None),
     files: List[UploadFile] = File(default=[]),
     current_user: AuthenticatedUser = Depends(get_current_user),
@@ -198,13 +206,16 @@ async def stream_message(
     gemini: GeminiService = Depends(get_gemini_service),
 ):
     """Stream a Gemini AI response over Server-Sent Events (SSE) with optional file attachments."""
-    if not content or not content.strip():
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Message content cannot be empty.")
+    clean_content = (content or "").strip()
+    if not clean_content and not files:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Message content or attachment is required.")
 
     conv = _ensure_conversation(db, conversation_id, current_user.uid)
     active_tool = tool_id or conv.get("tool_id") or "general"
     history = _load_history(db, conversation_id, current_user.uid)
     parsed_attachments, attachments_meta = await _parse_uploaded_files(files)
+
+    effective_prompt = clean_content or "Analyze the attached file(s) and respond helpfully."
 
     # Save user message immediately
     now = utc_now()
@@ -212,7 +223,7 @@ async def stream_message(
         "conversation_id": conversation_id,
         "firebase_uid": current_user.uid,
         "role": "user",
-        "content": content.strip(),
+        "content": effective_prompt,
         "attachments": attachments_meta,
         "feedback": None,
         "model": None,
@@ -227,7 +238,7 @@ async def stream_message(
         try:
             for delta in gemini.stream_reply(
                 history=history,
-                message=content.strip(),
+                message=effective_prompt,
                 tool_id=active_tool,
                 attachments=parsed_attachments,
             ):
@@ -253,10 +264,10 @@ async def stream_message(
         ai_res = db["Messages"].insert_one(ai_doc)
         ai_doc["_id"] = ai_res.inserted_id
 
-        topic = classify_topic(content, tool_id=active_tool)
+        topic = classify_topic(effective_prompt, tool_id=active_tool)
         new_title = conv.get("title") or "New Conversation"
         if new_title in ("New Conversation", "Untitled Chat") and conv.get("message_count", 0) == 0:
-            new_title = _derive_title(content)
+            new_title = _derive_title(effective_prompt)
 
         db["Conversations"].update_one(
             {"_id": conv["_id"]},
