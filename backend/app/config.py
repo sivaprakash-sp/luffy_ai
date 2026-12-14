@@ -38,10 +38,18 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,https://luffyai-eight.vercel.app,https://luffyai-git-main-siva-d2e5.vercel.app"
     max_upload_mb: int = 10
 
+    @field_validator("mongodb_fallback_uri", mode="before")
+    @classmethod
+    def _skip_local_fallback_on_vercel(cls, v: str) -> str:
+        if not isinstance(v, str) or _is_placeholder(v):
+            return ""
+        if os.getenv("VERCEL") and ("127.0.0.1" in v or "localhost" in v):
+            return ""
+        return v
+
     @field_validator(
         "gemini_api_key",
         "mongodb_uri",
-        "mongodb_fallback_uri",
         "firebase_service_account_path",
         "firebase_service_account_json",
         mode="before",

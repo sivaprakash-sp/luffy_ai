@@ -178,6 +178,8 @@ export default function SidebarLayout({ children }) {
                 {backendStatus?.status === 'ok'
                   ? backendStatus.mongodb_connected
                     ? backendStatus.gemini_model || 'API Connected'
+                    : backendStatus.mongodb_error?.includes('Environment Variables') || !backendStatus.mongodb_configured
+                    ? 'DB Env Not Set'
                     : 'Atlas DB Blocked'
                   : backendStatus
                   ? 'Backend Offline'
@@ -189,7 +191,9 @@ export default function SidebarLayout({ children }) {
                 {backendStatus.mongodb_mode === 'local' ? 'Local DB' : 'Atlas Live'}
               </span>
             ) : backendStatus?.mongodb_error ? (
-              <span className="text-error font-label" title={backendStatus.mongodb_error}>Check IP</span>
+              <span className="text-error font-label" title={backendStatus.mongodb_error}>
+                {backendStatus.mongodb_error.includes('Environment Variables') ? 'Check Env' : 'Check IP'}
+              </span>
             ) : null}
           </div>
 

@@ -1,3 +1,4 @@
+import os
 from typing import Optional
 import certifi
 from pymongo import ASCENDING, DESCENDING, MongoClient
@@ -31,7 +32,13 @@ def init_db(client: Optional[MongoClient] = None, db_name: Optional[str] = None)
         _db_mode = "custom"
     else:
         if not settings.mongodb_uri and not settings.mongodb_fallback_uri:
-            _last_db_error = "MONGODB_URI is not configured in backend/.env."
+            if os.getenv("VERCEL"):
+                _last_db_error = (
+                    "MONGODB_URI is not configured in Vercel Environment Variables. "
+                    "Replace the placeholder with your MongoDB Atlas URI and redeploy."
+                )
+            else:
+                _last_db_error = "MONGODB_URI is not configured in backend/.env."
             raise RuntimeError(_last_db_error)
 
         atlas_err: Optional[str] = None
