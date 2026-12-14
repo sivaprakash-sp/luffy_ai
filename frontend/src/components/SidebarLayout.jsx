@@ -27,25 +27,41 @@ const NAV_ITEMS = [
 ];
 
 export default function SidebarLayout({ children }) {
-  const { user, profile, syncError } = useAuth();
+  const { user, profile, syncError, refreshBackendUser } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [backendStatus, setBackendStatus] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .health()
-      .then((h) => {
-        if (!cancelled) setBackendStatus(h);
-      })
-      .catch(() => {
-        if (!cancelled) setBackendStatus({ status: 'offline' });
-      });
+    let timerId = null;
+
+    const checkHealth = () => {
+      api
+        .health()
+        .then((h) => {
+          if (cancelled) return;
+          setBackendStatus(h);
+          if (h?.status === 'ok' && syncError && refreshBackendUser) {
+            refreshBackendUser();
+          }
+          if (h?.status !== 'ok' || !h?.mongodb_connected) {
+            timerId = window.setTimeout(checkHealth, 4000);
+          }
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setBackendStatus({ status: 'offline' });
+          timerId = window.setTimeout(checkHealth, 4000);
+        });
+    };
+
+    checkHealth();
     return () => {
       cancelled = true;
+      if (timerId) window.clearTimeout(timerId);
     };
-  }, []);
+  }, [syncError]);
 
   const displayName = profile?.display_name || user?.displayName || user?.email?.split('@')[0] || 'Luffy User';
   const email = profile?.email || user?.email || '';

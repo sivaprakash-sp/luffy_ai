@@ -12,7 +12,7 @@ _db_mode: Optional[str] = None
 
 
 def _connect_uri(uri: str) -> MongoClient:
-    kwargs = {"serverSelectionTimeoutMS": 5000}
+    kwargs = {"serverSelectionTimeoutMS": 3000, "connectTimeoutMS": 3000}
     if uri.startswith("mongodb+srv://") or "tls=true" in uri.lower():
         kwargs["tlsCAFile"] = certifi.where()
     client = MongoClient(uri, **kwargs)

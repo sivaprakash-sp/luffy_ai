@@ -12,7 +12,7 @@ from .services.gemini_service import get_gemini_service
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     app_settings = get_settings()
-    if app_settings.mongodb_uri:
+    if app_settings.mongodb_uri or app_settings.mongodb_fallback_uri:
         try:
             init_db()
         except Exception as exc:
