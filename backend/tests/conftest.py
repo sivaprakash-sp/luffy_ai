@@ -40,6 +40,23 @@ class MockGeminiService:
             "reason": "Imagen API requires billing-enabled Google Cloud project in test environment.",
         }
 
+    def improve_prompt(self, original_prompt: str, context: str = "", tone: str = "detailed", variation_hint: str = ""):
+        self.calls.append({"action": "improve_prompt", "original_prompt": original_prompt, "context": context, "tone": tone, "variation_hint": variation_hint})
+        prefix = "Fresh variation: " if variation_hint else ""
+        base = (
+            f"{prefix}Explain {original_prompt} clearly in {tone} style. "
+            "Include definition, workflow, advantages, limitations, and 3 practical examples."
+        )
+        return {
+            "improved_prompt": base,
+            "suggestions": [
+                base,
+                f"{prefix}Step-by-step beginner guide to {original_prompt} with analogies.",
+                f"{prefix}Concise technical overview of {original_prompt} with key tradeoffs.",
+            ],
+            "context_summary": f"Added structured scope and {tone} framing for: {original_prompt[:50]}",
+        }
+
 
 @pytest.fixture
 def mock_db():

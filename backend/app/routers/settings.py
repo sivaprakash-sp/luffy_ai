@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 from ..database import get_db
 from ..middleware.auth import get_current_user
 from ..models.schemas import (
@@ -33,7 +34,10 @@ def get_profile(
             "updated_at": now,
             "last_login_at": now,
         }
-        db["Users"].insert_one(doc)
+        try:
+            db["Users"].insert_one(doc)
+        except DuplicateKeyError:
+            doc = db["Users"].find_one({"firebase_uid": current_user.uid})
     return UserProfileResponse(**doc)
 
 
@@ -75,7 +79,10 @@ def get_preferences(
             "privacy": {"exclude_training": True, "encrypted_memory": True, "auto_archive_90d": False},
             "updated_at": now,
         }
-        db["UserSettings"].insert_one(doc)
+        try:
+            db["UserSettings"].insert_one(doc)
+        except DuplicateKeyError:
+            doc = db["UserSettings"].find_one({"firebase_uid": current_user.uid})
     return UserSettingsResponse(**doc)
 
 

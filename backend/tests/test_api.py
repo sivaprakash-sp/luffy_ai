@@ -239,3 +239,124 @@ def test_voice_ai_assistant_transcript_and_audio(client_factory, mock_gemini):
     assert mock_gemini.calls[-1]["attachments"][0]["mime_type"] == "audio/webm"
 
 
+def test_collaborators_workspaces_rbac_shared_chat_and_grammar(client_factory, mock_gemini):
+    alice = client_factory(uid="uid-ws-alice", email="alice@luffy.ai", name="Alice Admin")
+    bob = client_factory(uid="uid-ws-bob", email="bob@luffy.ai", name="Bob Member")
+    charlie = client_factory(uid="uid-ws-charlie", email="charlie@luffy.ai", name="Charlie Outsider")
+
+    alice.post("/api/auth/sync")
+    bob.post("/api/auth/sync")
+    charlie.post("/api/auth/sync")
+
+    # 1. Alice creates a workspace (becomes admin)
+    ws_res = alice.post(
+        "/api/workspaces",
+        json={"name": "AI Study Squad", "description": "Collaborative ML & Grammar prep", "mode": "general"},
+    )
+    assert ws_res.status_code == 201
+    ws = ws_res.json()
+    ws_id = ws["id"]
+    assert ws["role"] == "admin"
+    assert ws["member_count"] == 1
+
+    # 2. Outsider cannot access members or messages
+    assert charlie.get(f"/api/workspaces/{ws_id}/members").status_code == 403
+    assert charlie.get(f"/api/workspaces/{ws_id}/messages").status_code == 403
+
+    # 3. Unregistered email invite fails cleanly
+    missing_inv = alice.post(f"/api/workspaces/{ws_id}/invite", json={"email": "nobody@unknown.com"})
+    assert missing_inv.status_code == 404
+
+    # 4. Alice invites Bob and Charlie
+    inv_bob = alice.post(f"/api/workspaces/{ws_id}/invite", json={"email": "bob@luffy.ai"})
+    assert inv_bob.status_code == 201
+    inv_charlie = alice.post(f"/api/workspaces/{ws_id}/invite", json={"email": "charlie@luffy.ai"})
+    assert inv_charlie.status_code == 201
+
+    # 5. Bob sees pending invite and accepts; Charlie rejects
+    bob_invs = bob.get("/api/invitations").json()
+    assert len(bob_invs) == 1
+    acc = bob.post(f"/api/invitations/{bob_invs[0]['id']}/accept")
+    assert acc.status_code == 200
+    assert acc.json()["status"] == "accepted"
+
+    rej = charlie.post(f"/api/invitations/{inv_charlie.json()['id']}/reject")
+    assert rej.status_code == 200
+    assert rej.json()["status"] == "rejected"
+
+    # 6. Members list shows Alice (admin) and Bob (member)
+    members = bob.get(f"/api/workspaces/{ws_id}/members").json()
+    roles_by_uid = {m["user_id"]: m["role"] for m in members}
+    assert roles_by_uid == {"uid-ws-alice": "admin", "uid-ws-bob": "member"}
+
+    # 7. Bob (member) cannot invite or remove members (admin-only RBAC)
+    assert bob.post(f"/api/workspaces/{ws_id}/invite", json={"email": "charlie@luffy.ai"}).status_code == 403
+    assert bob.delete(f"/api/workspaces/{ws_id}/members/uid-ws-alice").status_code == 403
+
+    # 8. Shared Chat & Shared Grammar Practice visible to all members + Activity History
+    msg_res = bob.post(
+        f"/api/workspaces/{ws_id}/messages",
+        json={"content": "She don't likes coffee yesterday.", "mode": "grammar"},
+    )
+    assert msg_res.status_code == 201
+    assert mock_gemini.calls[-1]["tool_id"] == "grammar-practice"
+
+    shared_msgs = alice.get(f"/api/workspaces/{ws_id}/messages").json()
+    assert len(shared_msgs) == 2
+    assert shared_msgs[0]["sender_name"] == "Bob Member"
+    assert shared_msgs[0]["sender_role"] == "member"
+    assert shared_msgs[1]["role"] == "assistant"
+
+    activity = alice.get(f"/api/workspaces/{ws_id}/activity").json()
+    assert len(activity) >= 4
+
+    # 9. Admin removes Bob
+    rem = alice.delete(f"/api/workspaces/{ws_id}/members/uid-ws-bob")
+    assert rem.status_code == 204
+    assert bob.get(f"/api/workspaces/{ws_id}/messages").status_code == 403
+
+
+def test_smart_prompt_improver_crud_and_regenerate(client_factory, mock_gemini):
+    alice = client_factory(uid="uid-prompt-alice", email="alice@luffy.ai", name="Alice")
+    bob = client_factory(uid="uid-prompt-bob", email="bob@luffy.ai", name="Bob")
+    alice.post("/api/auth/sync")
+    bob.post("/api/auth/sync")
+
+    # 1. Improve simple prompt
+    imp = alice.post(
+        "/api/prompts/improve",
+        json={"original_prompt": "Explain Machine Learning", "context": "for beginners", "tone": "beginner"},
+    )
+    assert imp.status_code == 201
+    data = imp.json()
+    prompt_id = data["id"]
+    assert "Explain Machine Learning" in data["improved_prompt"]
+    assert len(data["suggestions"]) == 3
+    assert data["context_summary"]
+
+    # 2. History isolated per user
+    assert len(alice.get("/api/prompts/history").json()) == 1
+    assert len(bob.get("/api/prompts/history").json()) == 0
+
+    # 3. Manual edit saved to MongoDB
+    edited = alice.put(
+        f"/api/prompts/{prompt_id}",
+        json={"improved_prompt": "Custom edited ML prompt for viva.", "selected_index": 0},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["improved_prompt"] == "Custom edited ML prompt for viva."
+
+    # 4. Regenerate variations
+    regen = alice.post(
+        "/api/prompts/regenerate",
+        json={"prompt_id": prompt_id, "original_prompt": "Explain Machine Learning", "context": "viva", "tone": "detailed"},
+    )
+    assert regen.status_code == 200
+    assert "Fresh variation:" in regen.json()["improved_prompt"]
+
+    # 5. Bob cannot edit or delete Alice's prompt; Alice can delete
+    assert bob.delete(f"/api/prompts/{prompt_id}").status_code == 404
+    assert alice.delete(f"/api/prompts/{prompt_id}").status_code == 204
+    assert len(alice.get("/api/prompts/history").json()) == 0
+
+

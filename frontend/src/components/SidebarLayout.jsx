@@ -11,6 +11,8 @@ import {
   MessageSquare,
   Plus,
   Settings,
+  Users,
+  Wand2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -19,8 +21,10 @@ import { api } from '../services/api';
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Home', mobileLabel: 'Home', icon: Home },
   { to: '/chat', label: 'Main Chat', mobileLabel: 'Chat', icon: MessageSquare },
-  { to: '/voice', label: 'Voice AI Assistant', mobileLabel: 'Voice', icon: AudioLines },
+  { to: '/collaborators', label: 'Collaborators', mobileLabel: 'Team', icon: Users },
+  { to: '/prompt-improver', label: 'Smart Prompt Improver', mobileLabel: 'Improver', icon: Wand2 },
   { to: '/history', label: 'Chat History', mobileLabel: 'History', icon: History },
+  { to: '/voice', label: 'Voice AI Assistant', mobileLabel: 'Voice', icon: AudioLines },
   { to: '/tools', label: 'Explore AI Tools', mobileLabel: 'Tools', icon: Compass },
   { to: '/analytics', label: 'Topic Analytics & Insights', mobileLabel: 'Insights', icon: BarChart3 },
   { to: '/settings', label: 'Profile & Settings', mobileLabel: 'Settings', icon: Settings },

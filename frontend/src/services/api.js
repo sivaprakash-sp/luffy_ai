@@ -16,12 +16,29 @@ apiClient.interceptors.request.use(async (config) => {
   return config;
 });
 
-export async function getAuthHeaders() {
+export async function getAuthToken() {
   if (auth?.currentUser) {
-    const token = await auth.currentUser.getIdToken();
+    return auth.currentUser.getIdToken();
+  }
+  return null;
+}
+
+export async function getAuthHeaders() {
+  const token = await getAuthToken();
+  if (token) {
     return { Authorization: `Bearer ${token}` };
   }
   return {};
+}
+
+export function buildWorkspaceWsUrl(workspaceId, token) {
+  const base = API_BASE_URL.replace(/\/$/, '');
+  if (base.startsWith('http://') || base.startsWith('https://')) {
+    const wsBase = base.replace(/^http/, 'ws');
+    return `${wsBase}/ws/workspaces/${workspaceId}?token=${encodeURIComponent(token || '')}`;
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}${base}/ws/workspaces/${workspaceId}?token=${encodeURIComponent(token || '')}`;
 }
 
 export const api = {
@@ -126,6 +143,34 @@ export const api = {
     }
     return apiClient.post('/voice/respond', formData).then((r) => r.data);
   },
+
+  // Collaborators & Shared Workspaces
+  listWorkspaces: () => apiClient.get('/workspaces').then((r) => r.data),
+  createWorkspace: (payload) => apiClient.post('/workspaces', payload).then((r) => r.data),
+  inviteWorkspaceMember: (workspaceId, email) =>
+    apiClient.post(`/workspaces/${workspaceId}/invite`, { email }).then((r) => r.data),
+  listInvitations: () => apiClient.get('/invitations').then((r) => r.data),
+  acceptInvitation: (invitationId) =>
+    apiClient.post(`/invitations/${invitationId}/accept`).then((r) => r.data),
+  rejectInvitation: (invitationId) =>
+    apiClient.post(`/invitations/${invitationId}/reject`).then((r) => r.data),
+  listWorkspaceMembers: (workspaceId) =>
+    apiClient.get(`/workspaces/${workspaceId}/members`).then((r) => r.data),
+  removeWorkspaceMember: (workspaceId, userId) =>
+    apiClient.delete(`/workspaces/${workspaceId}/members/${userId}`).then((r) => r.data),
+  listWorkspaceMessages: (workspaceId) =>
+    apiClient.get(`/workspaces/${workspaceId}/messages`).then((r) => r.data),
+  sendWorkspaceMessage: (workspaceId, payload) =>
+    apiClient.post(`/workspaces/${workspaceId}/messages`, payload).then((r) => r.data),
+  listWorkspaceActivity: (workspaceId) =>
+    apiClient.get(`/workspaces/${workspaceId}/activity`).then((r) => r.data),
+
+  // Smart Prompt Improver
+  improvePrompt: (payload) => apiClient.post('/prompts/improve', payload).then((r) => r.data),
+  regeneratePrompt: (payload) => apiClient.post('/prompts/regenerate', payload).then((r) => r.data),
+  listPromptHistory: () => apiClient.get('/prompts/history').then((r) => r.data),
+  updatePrompt: (promptId, payload) => apiClient.put(`/prompts/${promptId}`, payload).then((r) => r.data),
+  deletePrompt: (promptId) => apiClient.delete(`/prompts/${promptId}`).then((r) => r.data),
 };
 
 export default apiClient;

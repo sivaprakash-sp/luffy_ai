@@ -120,3 +120,124 @@ class ToolRunRequest(BaseModel):
 
 class FavouriteToolToggleRequest(BaseModel):
     is_favourite: bool
+
+
+# ---------------------------------------------------------------------------
+# Feature 1: Collaborators System Schemas
+# ---------------------------------------------------------------------------
+
+
+class WorkspaceCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: str = Field(default="", max_length=300)
+    mode: Literal["general", "grammar"] = "general"
+
+
+class WorkspaceResponse(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    mode: Literal["general", "grammar"] = "general"
+    owner_uid: str
+    owner_email: str = ""
+    owner_name: str = ""
+    role: Literal["admin", "member"] = "member"
+    member_count: int = 1
+    created_at: datetime
+    updated_at: datetime
+
+
+class WorkspaceInviteRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=200)
+
+
+class InvitationResponse(BaseModel):
+    id: str
+    workspace_id: str
+    workspace_name: str
+    inviter_uid: str
+    inviter_email: str = ""
+    inviter_name: str = ""
+    invitee_email: str
+    status: Literal["pending", "accepted", "rejected"] = "pending"
+    created_at: datetime
+    responded_at: Optional[datetime] = None
+
+
+class WorkspaceMemberResponse(BaseModel):
+    id: str
+    workspace_id: str
+    user_id: str
+    email: str = ""
+    display_name: str = "Luffy User"
+    photo_url: Optional[str] = None
+    role: Literal["admin", "member"] = "member"
+    joined_at: datetime
+
+
+class SharedMessageCreateRequest(BaseModel):
+    content: str = Field(..., min_length=1, max_length=16000)
+    mode: Optional[Literal["general", "grammar"]] = None
+
+
+class SharedMessageResponse(BaseModel):
+    id: str
+    workspace_id: str
+    sender_uid: str
+    sender_email: str = ""
+    sender_name: str = "Luffy User"
+    sender_role: Literal["admin", "member", "assistant"] = "member"
+    role: Literal["user", "assistant"]
+    mode: Literal["general", "grammar"] = "general"
+    content: str
+    model: Optional[str] = None
+    created_at: datetime
+
+
+class ActivityHistoryResponse(BaseModel):
+    id: str
+    workspace_id: str
+    actor_uid: str
+    actor_email: str = ""
+    actor_name: str = "Luffy User"
+    action_type: str
+    summary: str
+    created_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Feature 2: Smart Prompt Improver Schemas
+# ---------------------------------------------------------------------------
+
+
+class PromptImproveRequest(BaseModel):
+    original_prompt: str = Field(..., min_length=1, max_length=6000)
+    context: str = Field(default="", max_length=2000)
+    tone: Literal["detailed", "beginner", "technical", "creative", "academic"] = "detailed"
+
+
+class PromptRegenerateRequest(BaseModel):
+    prompt_id: Optional[str] = None
+    original_prompt: str = Field(..., min_length=1, max_length=6000)
+    context: str = Field(default="", max_length=2000)
+    tone: Literal["detailed", "beginner", "technical", "creative", "academic"] = "detailed"
+
+
+class PromptUpdateRequest(BaseModel):
+    improved_prompt: str = Field(..., min_length=1, max_length=12000)
+    selected_index: Optional[int] = Field(default=None, ge=0, le=10)
+
+
+class ImprovedPromptResponse(BaseModel):
+    id: str
+    firebase_uid: str
+    original_prompt: str
+    context: str = ""
+    tone: str = "detailed"
+    context_summary: str = ""
+    improved_prompt: str
+    suggestions: List[str] = Field(default_factory=list)
+    selected_index: int = 0
+    model: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime

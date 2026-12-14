@@ -10,6 +10,8 @@ import ExploreToolsPage from '../pages/ExploreToolsPage';
 import ProfileSettingsPage from '../pages/ProfileSettingsPage';
 import TopicAnalyticsPage from '../pages/TopicAnalyticsPage';
 import VoiceAssistantPage from '../pages/VoiceAssistantPage';
+import CollaboratorsPage from '../pages/CollaboratorsPage';
+import SmartPromptImproverPage from '../pages/SmartPromptImproverPage';
 import ProtectedRoute, { INTRO_COMPLETED_KEY } from '../components/ProtectedRoute';
 import { ToastProvider } from '../components/Toast';
 
@@ -126,11 +128,103 @@ const mockApi = vi.hoisted(() => ({
     speech_text: 'Hello! Voice assistant is ready.',
     model: 'gemini-3.5-flash',
   }),
+  listWorkspaces: vi.fn().mockResolvedValue([
+    {
+      id: 'ws-1',
+      name: 'AI Study Squad',
+      description: 'Team workspace',
+      mode: 'general',
+      owner_uid: 'test-uid',
+      role: 'admin',
+      member_count: 2,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+  ]),
+  createWorkspace: vi.fn().mockResolvedValue({
+    id: 'ws-2',
+    name: 'Grammar Club',
+    description: 'Practice',
+    mode: 'grammar',
+    owner_uid: 'test-uid',
+    role: 'admin',
+    member_count: 1,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  }),
+  inviteWorkspaceMember: vi.fn().mockResolvedValue({ id: 'inv-2', status: 'pending' }),
+  listInvitations: vi.fn().mockResolvedValue([]),
+  acceptInvitation: vi.fn().mockResolvedValue({ id: 'inv-1', status: 'accepted' }),
+  rejectInvitation: vi.fn().mockResolvedValue({ id: 'inv-1', status: 'rejected' }),
+  listWorkspaceMembers: vi.fn().mockResolvedValue([
+    { id: 'mem-1', workspace_id: 'ws-1', user_id: 'test-uid', email: 'test@luffy.ai', display_name: 'Siva Tester', role: 'admin' },
+    { id: 'mem-2', workspace_id: 'ws-1', user_id: 'peer-uid', email: 'peer@luffy.ai', display_name: 'Peer User', role: 'member' },
+  ]),
+  removeWorkspaceMember: vi.fn().mockResolvedValue({}),
+  listWorkspaceMessages: vi.fn().mockResolvedValue([
+    {
+      id: 'wmsg-1',
+      workspace_id: 'ws-1',
+      sender_uid: 'peer-uid',
+      sender_name: 'Peer User',
+      sender_role: 'member',
+      role: 'user',
+      mode: 'general',
+      content: 'Hello team!',
+      created_at: new Date().toISOString(),
+    },
+  ]),
+  sendWorkspaceMessage: vi.fn().mockResolvedValue({
+    user_message: { id: 'wmsg-2', sender_uid: 'test-uid', sender_name: 'Siva Tester', sender_role: 'admin', role: 'user', mode: 'general', content: 'Hi team', created_at: new Date().toISOString() },
+    assistant_message: { id: 'wmsg-3', sender_uid: 'luffy-ai', sender_name: 'Luffy AI', sender_role: 'assistant', role: 'assistant', mode: 'general', content: 'Team AI reply ready.', created_at: new Date().toISOString() },
+    activity: { id: 'act-2', summary: 'Siva Tester asked in Shared Chat', actor_name: 'Siva Tester', created_at: new Date().toISOString() },
+  }),
+  listWorkspaceActivity: vi.fn().mockResolvedValue([
+    { id: 'act-1', workspace_id: 'ws-1', actor_name: 'Siva Tester', action_type: 'workspace_created', summary: 'Siva Tester created AI Study Squad', created_at: new Date().toISOString() },
+  ]),
+  improvePrompt: vi.fn().mockResolvedValue({
+    id: 'pr-1',
+    original_prompt: 'Explain Machine Learning',
+    context: '',
+    tone: 'detailed',
+    context_summary: 'Added beginner structure & real examples.',
+    improved_prompt: 'Explain Machine Learning in simple language for beginners with 3 examples.',
+    suggestions: [
+      'Explain Machine Learning in simple language for beginners with 3 examples.',
+      'Step-by-step Machine Learning guide with analogies.',
+    ],
+    selected_index: 0,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  }),
+  regeneratePrompt: vi.fn().mockResolvedValue({
+    id: 'pr-1',
+    original_prompt: 'Explain Machine Learning',
+    context: '',
+    tone: 'detailed',
+    context_summary: 'Fresh variation context.',
+    improved_prompt: 'Fresh regenerated Machine Learning prompt.',
+    suggestions: ['Fresh regenerated Machine Learning prompt.'],
+    selected_index: 0,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  }),
+  listPromptHistory: vi.fn().mockResolvedValue([]),
+  updatePrompt: vi.fn().mockResolvedValue({
+    id: 'pr-1',
+    original_prompt: 'Explain Machine Learning',
+    improved_prompt: 'Edited ML prompt.',
+    suggestions: ['Edited ML prompt.'],
+    selected_index: 0,
+  }),
+  deletePrompt: vi.fn().mockResolvedValue({}),
 }));
 
 vi.mock('../services/api', () => ({
   api: mockApi,
   API_BASE_URL: 'http://localhost:8000/api',
+  getAuthToken: vi.fn().mockResolvedValue('mock-token'),
+  buildWorkspaceWsUrl: vi.fn().mockReturnValue('ws://localhost:8000/api/ws/workspaces/ws-1?token=mock-token'),
 }));
 
 function renderWithProviders(ui, initialEntry = '/') {
@@ -335,6 +429,58 @@ describe('Luffy AI Complete Application Test Suite', () => {
     await waitFor(() => {
       expect(mockApi.voiceRespond).toHaveBeenCalled();
       expect(screen.getByText('Hello! Voice assistant is ready.')).toBeInTheDocument();
+    });
+  });
+
+  it('renders Collaborators workspace with Admin/Member roles and shared chat', async () => {
+    mockAuthState.user = { uid: 'test-uid', email: 'test@luffy.ai' };
+    renderWithProviders(
+      <Routes>
+        <Route path="/collaborators" element={<CollaboratorsPage />} />
+      </Routes>,
+      '/collaborators'
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Collaborators & Shared Workspaces')).toBeInTheDocument();
+      expect(screen.getAllByText('AI Study Squad').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Peer User').length).toBeGreaterThanOrEqual(1);
+    });
+
+    const msgInput = screen.getByPlaceholderText(/send a message to the workspace/i);
+    fireEvent.change(msgInput, { target: { value: 'Hi team' } });
+    fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
+
+    await waitFor(() => {
+      expect(mockApi.sendWorkspaceMessage).toHaveBeenCalled();
+      expect(screen.getByText('Team AI reply ready.')).toBeInTheDocument();
+    });
+  });
+
+  it('renders Smart Prompt Improver, improves prompt, and sends Use Prompt to Main Chat', async () => {
+    mockAuthState.user = { uid: 'test-uid', email: 'test@luffy.ai' };
+    renderWithProviders(
+      <Routes>
+        <Route path="/prompt-improver" element={<SmartPromptImproverPage />} />
+        <Route path="/chat" element={<div>Main Chat Landing</div>} />
+      </Routes>,
+      '/prompt-improver'
+    );
+
+    const promptBox = screen.getByPlaceholderText(/enter a simple idea or question/i);
+    fireEvent.change(promptBox, { target: { value: 'Explain Machine Learning' } });
+    fireEvent.click(screen.getByRole('button', { name: /improve prompt/i }));
+
+    await waitFor(() => {
+      expect(mockApi.improvePrompt).toHaveBeenCalled();
+      expect(
+        screen.getAllByText('Explain Machine Learning in simple language for beginners with 3 examples.').length
+      ).toBeGreaterThanOrEqual(1);
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /use prompt/i })[0]);
+    await waitFor(() => {
+      expect(screen.getByText('Main Chat Landing')).toBeInTheDocument();
     });
   });
 });

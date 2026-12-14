@@ -83,8 +83,9 @@ def init_db(client: Optional[MongoClient] = None, db_name: Optional[str] = None)
 
 
 def ensure_indexes(db: Database) -> None:
-    """Create indexes for all 6 Luffy AI MongoDB collections."""
+    """Create indexes for all Luffy AI MongoDB collections (core + Collaborators + Smart Prompt Improver)."""
     db["Users"].create_index([("firebase_uid", ASCENDING)], unique=True)
+    db["Users"].create_index([("email", ASCENDING)])
     db["Conversations"].create_index([("firebase_uid", ASCENDING), ("updated_at", DESCENDING)])
     db["Conversations"].create_index([("firebase_uid", ASCENDING), ("is_pinned", DESCENDING)])
     db["Messages"].create_index([("conversation_id", ASCENDING), ("created_at", ASCENDING)])
@@ -93,6 +94,19 @@ def ensure_indexes(db: Database) -> None:
     db["UsageAnalytics"].create_index([("firebase_uid", ASCENDING), ("date", ASCENDING)], unique=True)
     db["UsageAnalytics"].create_index([("firebase_uid", ASCENDING), ("month", ASCENDING)])
     db["FavouriteTools"].create_index([("firebase_uid", ASCENDING), ("tool_id", ASCENDING)], unique=True)
+
+    # Feature 1: Collaborators System
+    db["Workspaces"].create_index([("owner_uid", ASCENDING), ("updated_at", DESCENDING)])
+    db["Workspaces"].create_index([("created_at", DESCENDING)])
+    db["Invitations"].create_index([("invitee_email", ASCENDING), ("status", ASCENDING)])
+    db["Invitations"].create_index([("workspace_id", ASCENDING), ("invitee_email", ASCENDING)])
+    db["WorkspaceMembers"].create_index([("workspace_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
+    db["WorkspaceMembers"].create_index([("user_id", ASCENDING), ("joined_at", DESCENDING)])
+    db["SharedMessages"].create_index([("workspace_id", ASCENDING), ("created_at", ASCENDING)])
+    db["ActivityHistory"].create_index([("workspace_id", ASCENDING), ("created_at", DESCENDING)])
+
+    # Feature 2: Smart Prompt Improver
+    db["ImprovedPrompts"].create_index([("firebase_uid", ASCENDING), ("updated_at", DESCENDING)])
 
 
 def get_db() -> Database:

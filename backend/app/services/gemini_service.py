@@ -1,5 +1,7 @@
 import base64
+import json
 import logging
+import re
 from typing import Any, Dict, Generator, List, Optional
 from google import genai
 from google.genai import types
@@ -73,6 +75,14 @@ TOOL_SYSTEM_PROMPTS: Dict[str, str] = {
         "You are currently operating as the Luffy Voice AI Assistant. "
         "Respond naturally, warmly, and concisely in a conversational spoken style suitable for text-to-speech playback. "
         "Avoid heavy markdown tables or long lists unless explicitly requested."
+    ),
+    "grammar-practice": (
+        f"{LUFFY_SYSTEM_INSTRUCTION}\n\n"
+        "You are facilitating a Shared Grammar Practice room for multiple collaborators. "
+        "When members submit sentences, questions, or exercises: "
+        "1) Provide the corrected, natural version first. "
+        "2) Clearly explain the grammar rule(s) in simple steps so the whole group learns together. "
+        "3) Offer 2 natural alternative phrasings and a quick collaborative follow-up practice tip."
     ),
 }
 
@@ -308,6 +318,77 @@ class GeminiService:
                 "generated": False,
                 "reason": str(exc),
             }
+
+    def improve_prompt(
+        self,
+        original_prompt: str,
+        context: str = "",
+        tone: str = "detailed",
+        variation_hint: str = "",
+    ) -> Dict[str, Any]:
+        """Transform a simple user prompt into context-rich, structured prompt variations."""
+        client = self._get_client()
+        system_instruction = (
+            "You are Luffy AI's Smart Prompt Engineering Specialist. "
+            "Transform simple or vague user ideas into clear, high-impact, structured AI prompts. "
+            "Always return valid JSON with keys: "
+            '"context_summary" (1-2 sentences describing added context and intent), '
+            '"improved_prompt" (the primary polished prompt ready to send to an AI assistant), and '
+            '"suggestions" (an array of exactly 3 distinct improved prompt variants: '
+            "1: Comprehensive & Structured, 2: Step-by-Step Beginner Friendly, 3: Concise Actionable Expert)."
+        )
+        user_payload = (
+            f"Original User Input: {original_prompt.strip()}\n"
+            f"Requested Style/Tone: {tone}\n"
+            f"Extra User Context: {context.strip() or 'None provided — infer helpful domain context automatically.'}\n"
+        )
+        if variation_hint:
+            user_payload += f"Variation Instruction: {variation_hint}\n"
+        user_payload += "\nRespond ONLY with raw JSON (no markdown fences)."
+
+        last_exc: Optional[Exception] = None
+        for model_name in self._fallback_models():
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=user_payload,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        temperature=0.85 if variation_hint else 0.7,
+                        response_mime_type="application/json",
+                    ),
+                )
+                raw = (response.text or "").strip()
+                cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE | re.DOTALL).strip()
+                parsed = json.loads(cleaned)
+                suggestions = [str(s).strip() for s in (parsed.get("suggestions") or []) if str(s).strip()]
+                improved = str(parsed.get("improved_prompt") or "").strip() or (
+                    suggestions[0] if suggestions else original_prompt
+                )
+                if improved and improved not in suggestions:
+                    suggestions.insert(0, improved)
+                if not suggestions:
+                    suggestions = [improved]
+                return {
+                    "improved_prompt": improved,
+                    "suggestions": suggestions[:4],
+                    "context_summary": str(parsed.get("context_summary") or "").strip()
+                    or "Added structured scope, role clarity, and practical output expectations.",
+                }
+            except Exception as exc:
+                last_exc = exc
+                err_str = str(exc)
+                if "503" in err_str or "UNAVAILABLE" in err_str or "429" in err_str:
+                    logger.warning("Prompt improver model %s unavailable (%s), trying fallback...", model_name, err_str[:120])
+                    continue
+                if isinstance(exc, json.JSONDecodeError) and raw:
+                    return {
+                        "improved_prompt": raw,
+                        "suggestions": [raw],
+                        "context_summary": "Enhanced prompt generated from your original idea.",
+                    }
+                raise
+        raise last_exc or RuntimeError("All Gemini models failed for prompt improvement.")
 
 
 def get_gemini_service() -> GeminiService:

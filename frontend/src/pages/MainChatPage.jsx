@@ -88,6 +88,7 @@ export default function MainChatPage() {
   }, [conversationId]);
 
   // If navigated from HomeDashboard with initialPrompt, stream it immediately
+  // Or from Smart Prompt Improver ("Use Prompt") via autoSendPrompt
   useEffect(() => {
     const state = location.state;
     if (conversationId && state?.initialPrompt && !initialTriggeredRef.current) {
@@ -96,6 +97,28 @@ export default function MainChatPage() {
       const initialFiles = state.initialFiles || [];
       navigate(location.pathname, { replace: true, state: null });
       sendStreamMessage(conversationId, initialPrompt, initialFiles);
+      return;
+    }
+
+    if (!conversationId && state?.autoSendPrompt && !initialTriggeredRef.current) {
+      initialTriggeredRef.current = true;
+      const incoming = state.autoSendPrompt.trim();
+      setInput(incoming);
+      navigate('/chat', { replace: true, state: null });
+      if (incoming) {
+        api
+          .createConversation({
+            title: incoming.slice(0, 58) + (incoming.length > 58 ? '...' : ''),
+          })
+          .then((created) => {
+            setConversation(created);
+            navigate(`/chat/${created.id}`, { replace: true });
+            return sendStreamMessage(created.id, incoming, []);
+          })
+          .catch((err) => {
+            addToast(err?.response?.data?.detail || 'Could not start chat from improved prompt.', 'error');
+          });
+      }
     }
   }, [conversationId, location.state]);
 

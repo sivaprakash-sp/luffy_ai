@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   getRedirectResult,
@@ -24,6 +24,7 @@ export function AuthProvider({ children }) {
   const [preferences, setPreferences] = useState(null);
   const [loading, setLoading] = useState(true);
   const [syncError, setSyncError] = useState(null);
+  const inFlightSyncRef = useRef(null);
 
   const applyTheme = (themeName) => {
     const root = document.documentElement;
@@ -35,15 +36,24 @@ export function AuthProvider({ children }) {
   };
 
   const refreshBackendUser = async () => {
-    try {
-      const [syncedProfile, prefs] = await Promise.all([api.syncUser(), api.getPreferences()]);
-      setProfile(syncedProfile);
-      setPreferences(prefs);
-      applyTheme(prefs?.theme);
-      setSyncError(null);
-    } catch (err) {
-      setSyncError(err?.response?.data?.detail || err.message || 'Backend sync failed');
+    if (inFlightSyncRef.current) {
+      return inFlightSyncRef.current;
     }
+    inFlightSyncRef.current = (async () => {
+      try {
+        const syncedProfile = await api.syncUser();
+        const prefs = await api.getPreferences();
+        setProfile(syncedProfile);
+        setPreferences(prefs);
+        applyTheme(prefs?.theme);
+        setSyncError(null);
+      } catch (err) {
+        setSyncError(err?.response?.data?.detail || err.message || 'Backend sync failed');
+      } finally {
+        inFlightSyncRef.current = null;
+      }
+    })();
+    return inFlightSyncRef.current;
   };
 
   useEffect(() => {

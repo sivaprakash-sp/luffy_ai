@@ -13,6 +13,8 @@ import ExploreToolsPage from './pages/ExploreToolsPage';
 import ProfileSettingsPage from './pages/ProfileSettingsPage';
 import TopicAnalyticsPage from './pages/TopicAnalyticsPage';
 import VoiceAssistantPage from './pages/VoiceAssistantPage';
+import CollaboratorsPage from './pages/CollaboratorsPage';
+import SmartPromptImproverPage from './pages/SmartPromptImproverPage';
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -131,6 +133,22 @@ export default function App() {
               element={
                 <ProtectedShell>
                   <VoiceAssistantPage />
+                </ProtectedShell>
+              }
+            />
+            <Route
+              path="/collaborators"
+              element={
+                <ProtectedShell>
+                  <CollaboratorsPage />
+                </ProtectedShell>
+              }
+            />
+            <Route
+              path="/prompt-improver"
+              element={
+                <ProtectedShell>
+                  <SmartPromptImproverPage />
                 </ProtectedShell>
               }
             />

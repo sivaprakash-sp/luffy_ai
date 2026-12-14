@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 from ..database import get_db
 from ..middleware.auth import get_current_user
 from ..models.schemas import AuthenticatedUser, UserProfileResponse
@@ -36,30 +37,36 @@ def sync_authenticated_user(
             "updated_at": now,
             "last_login_at": now,
         }
-        db["Users"].insert_one(user_doc)
+        try:
+            db["Users"].insert_one(user_doc)
+        except DuplicateKeyError:
+            user_doc = db["Users"].find_one({"firebase_uid": current_user.uid})
 
-    db["UserSettings"].update_one(
-        {"firebase_uid": current_user.uid},
-        {
-            "$setOnInsert": {
-                "firebase_uid": current_user.uid,
-                "theme": "obsidian-gold",
-                "language": "English (US)",
-                "notifications": {
-                    "task_alerts": True,
-                    "weekly_digest": True,
-                    "new_tools": False,
-                },
-                "privacy": {
-                    "exclude_training": True,
-                    "encrypted_memory": True,
-                    "auto_archive_90d": False,
-                },
-                "updated_at": now,
-            }
-        },
-        upsert=True,
-    )
+    try:
+        db["UserSettings"].update_one(
+            {"firebase_uid": current_user.uid},
+            {
+                "$setOnInsert": {
+                    "firebase_uid": current_user.uid,
+                    "theme": "obsidian-gold",
+                    "language": "English (US)",
+                    "notifications": {
+                        "task_alerts": True,
+                        "weekly_digest": True,
+                        "new_tools": False,
+                    },
+                    "privacy": {
+                        "exclude_training": True,
+                        "encrypted_memory": True,
+                        "auto_archive_90d": False,
+                    },
+                    "updated_at": now,
+                }
+            },
+            upsert=True,
+        )
+    except DuplicateKeyError:
+        pass
 
     return UserProfileResponse(
         firebase_uid=user_doc["firebase_uid"],

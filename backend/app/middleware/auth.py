@@ -125,3 +125,23 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return verify_firebase_token(creds.credentials)
+
+
+def lookup_firebase_user_by_email(email: str) -> Optional[AuthenticatedUser]:
+    """Look up a registered user in Firebase Authentication by email when service account is active."""
+    clean_email = (email or "").strip().lower()
+    if not clean_email:
+        return None
+    try:
+        if not init_firebase_admin() or not _has_service_account:
+            return None
+        record = firebase_auth.get_user_by_email(clean_email)
+        return AuthenticatedUser(
+            uid=record.uid,
+            email=(record.email or clean_email).lower(),
+            name=record.display_name or clean_email.split("@")[0] or "Luffy User",
+            picture=record.photo_url,
+            email_verified=bool(record.email_verified),
+        )
+    except Exception:
+        return None
