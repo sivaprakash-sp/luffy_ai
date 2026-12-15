@@ -13,8 +13,12 @@ _db_mode: Optional[str] = None
 
 
 def _connect_uri(uri: str) -> MongoClient:
-    kwargs = {"serverSelectionTimeoutMS": 3000, "connectTimeoutMS": 3000}
-    if uri.startswith("mongodb+srv://") or "tls=true" in uri.lower():
+    is_atlas = uri.startswith("mongodb+srv://") or "tls=true" in uri.lower()
+    kwargs = {
+        "serverSelectionTimeoutMS": 15000 if is_atlas else 3000,
+        "connectTimeoutMS": 10000 if is_atlas else 3000,
+    }
+    if is_atlas:
         kwargs["tlsCAFile"] = certifi.where()
     client = MongoClient(uri, **kwargs)
     client.admin.command("ping")
