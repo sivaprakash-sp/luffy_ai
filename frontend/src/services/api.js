@@ -16,6 +16,21 @@ apiClient.interceptors.request.use(async (config) => {
   return config;
 });
 
+apiClient.interceptors.response.use((response) => {
+  const contentType = response.headers?.['content-type'] || '';
+  if (
+    typeof response.data === 'string' &&
+    (contentType.includes('text/html') || response.data.trimStart().startsWith('<!'))
+  ) {
+    return Promise.reject(
+      new Error('Backend API is not connected on this domain. Configure VITE_API_BASE_URL or use the full-stack URL.')
+    );
+  }
+  return response;
+});
+
+const asArray = (data) => (Array.isArray(data) ? data : []);
+
 export async function getAuthToken() {
   if (auth?.currentUser) {
     return auth.currentUser.getIdToken();
@@ -47,12 +62,12 @@ export const api = {
   syncUser: () => apiClient.post('/auth/sync').then((r) => r.data),
 
   // Conversations
-  listConversations: (params = {}) => apiClient.get('/conversations', { params }).then((r) => r.data),
+  listConversations: (params = {}) => apiClient.get('/conversations', { params }).then((r) => asArray(r.data)),
   createConversation: (payload) => apiClient.post('/conversations', payload).then((r) => r.data),
   getConversation: (id) => apiClient.get(`/conversations/${id}`).then((r) => r.data),
   updateConversation: (id, payload) => apiClient.patch(`/conversations/${id}`, payload).then((r) => r.data),
   deleteConversation: (id) => apiClient.delete(`/conversations/${id}`).then((r) => r.data),
-  listMessages: (id) => apiClient.get(`/conversations/${id}/messages`).then((r) => r.data),
+  listMessages: (id) => apiClient.get(`/conversations/${id}/messages`).then((r) => asArray(r.data)),
 
   // Chat actions
   sendMessage: (id, payload) => apiClient.post(`/chat/${id}/message`, payload).then((r) => r.data),
@@ -145,30 +160,30 @@ export const api = {
   },
 
   // Collaborators & Shared Workspaces
-  listWorkspaces: () => apiClient.get('/workspaces').then((r) => r.data),
+  listWorkspaces: () => apiClient.get('/workspaces').then((r) => asArray(r.data)),
   createWorkspace: (payload) => apiClient.post('/workspaces', payload).then((r) => r.data),
   inviteWorkspaceMember: (workspaceId, email) =>
     apiClient.post(`/workspaces/${workspaceId}/invite`, { email }).then((r) => r.data),
-  listInvitations: () => apiClient.get('/invitations').then((r) => r.data),
+  listInvitations: () => apiClient.get('/invitations').then((r) => asArray(r.data)),
   acceptInvitation: (invitationId) =>
     apiClient.post(`/invitations/${invitationId}/accept`).then((r) => r.data),
   rejectInvitation: (invitationId) =>
     apiClient.post(`/invitations/${invitationId}/reject`).then((r) => r.data),
   listWorkspaceMembers: (workspaceId) =>
-    apiClient.get(`/workspaces/${workspaceId}/members`).then((r) => r.data),
+    apiClient.get(`/workspaces/${workspaceId}/members`).then((r) => asArray(r.data)),
   removeWorkspaceMember: (workspaceId, userId) =>
     apiClient.delete(`/workspaces/${workspaceId}/members/${userId}`).then((r) => r.data),
   listWorkspaceMessages: (workspaceId) =>
-    apiClient.get(`/workspaces/${workspaceId}/messages`).then((r) => r.data),
+    apiClient.get(`/workspaces/${workspaceId}/messages`).then((r) => asArray(r.data)),
   sendWorkspaceMessage: (workspaceId, payload) =>
     apiClient.post(`/workspaces/${workspaceId}/messages`, payload).then((r) => r.data),
   listWorkspaceActivity: (workspaceId) =>
-    apiClient.get(`/workspaces/${workspaceId}/activity`).then((r) => r.data),
+    apiClient.get(`/workspaces/${workspaceId}/activity`).then((r) => asArray(r.data)),
 
   // Smart Prompt Improver
   improvePrompt: (payload) => apiClient.post('/prompts/improve', payload).then((r) => r.data),
   regeneratePrompt: (payload) => apiClient.post('/prompts/regenerate', payload).then((r) => r.data),
-  listPromptHistory: () => apiClient.get('/prompts/history').then((r) => r.data),
+  listPromptHistory: () => apiClient.get('/prompts/history').then((r) => asArray(r.data)),
   updatePrompt: (promptId, payload) => apiClient.put(`/prompts/${promptId}`, payload).then((r) => r.data),
   deletePrompt: (promptId) => apiClient.delete(`/prompts/${promptId}`).then((r) => r.data),
 };

@@ -84,8 +84,10 @@ export default function HomeDashboardPage() {
         api.listConversations({ limit: 4 }),
         api.getAnalyticsOverview('weekly'),
       ]);
-      setRecentChats(convs || []);
-      if (analytics?.kpis) setKpis(analytics.kpis);
+      setRecentChats(Array.isArray(convs) ? convs : []);
+      if (analytics?.kpis && typeof analytics.kpis.total_conversations === 'number') {
+        setKpis(analytics.kpis);
+      }
     } catch {
       // Backend may still be starting or unconfigured
     }
