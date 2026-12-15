@@ -8,9 +8,29 @@ const apiClient = axios.create({
   timeout: 60000,
 });
 
+export async function getAuthToken() {
+  if (!auth?.currentUser) return null;
+  try {
+    return await auth.currentUser.getIdToken();
+  } catch (err) {
+    await new Promise((r) => setTimeout(r, 600));
+    try {
+      return await auth.currentUser.getIdToken();
+    } catch {
+      if (auth.currentUser?.accessToken) {
+        return auth.currentUser.accessToken;
+      }
+      throw err;
+    }
+  }
+}
+
 apiClient.interceptors.request.use(async (config) => {
-  if (auth?.currentUser) {
-    const token = await auth.currentUser.getIdToken();
+  if (config.url === '/health') {
+    return config;
+  }
+  const token = await getAuthToken();
+  if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -30,13 +50,6 @@ apiClient.interceptors.response.use((response) => {
 });
 
 const asArray = (data) => (Array.isArray(data) ? data : []);
-
-export async function getAuthToken() {
-  if (auth?.currentUser) {
-    return auth.currentUser.getIdToken();
-  }
-  return null;
-}
 
 export async function getAuthHeaders() {
   const token = await getAuthToken();

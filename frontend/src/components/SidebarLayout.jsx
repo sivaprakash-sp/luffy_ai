@@ -49,7 +49,7 @@ export default function SidebarLayout({ children }) {
           if (h?.status === 'ok' && syncError && refreshBackendUser) {
             refreshBackendUser();
           }
-          if (h?.status !== 'ok' || !h?.mongodb_connected) {
+          if (h?.status !== 'ok' || !h?.mongodb_connected || syncError) {
             timerId = window.setTimeout(checkHealth, 4000);
           }
         })
